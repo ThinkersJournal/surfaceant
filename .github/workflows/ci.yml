@@ -48,6 +48,26 @@ jobs:
         with:
           toolchain: stable
       - run: cargo test --workspace --all-features --no-fail-fast
+      - name: README hello-world runs and prints what the README says
+        shell: bash
+        run: |
+          out=$(cargo run -q -p surfaceant-client --example hello)
+          echo "$out"
+          # every line of the README's output block must be what the example printed
+          awk '/^```text/{f=1;next}/^```/{f=0}f' crates/surfaceant-client/README.md | while IFS= read -r line; do
+            printf '%s
+' "$out" | grep -qxF "$line" || { echo "README line not printed by the example: $line"; exit 1; }
+          done
+
+  msrv:
+    name: msrv (1.89)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # 1.89
+        with:
+          toolchain: "1.89"
+      - run: cargo check --locked --workspace --exclude surfaceant-worker --all-targets # the Worker is wasm and needs 1.91 (workers-rs)
 
   doc:
     name: doc

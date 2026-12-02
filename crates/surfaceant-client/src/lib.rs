@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! SurfaceAnt client: holds one outbound WebSocket to the relay and replays each forwarded request,
-//! untouched, to a program on this machine over plain HTTP. See `docs/DESIGN.md`.
-//!
-//! Delivery is at-least-once: an event is acknowledged once the local program has answered (any HTTP
-//! status: the program decided, so a rejected signature is not retried forever); if the local program
-//! cannot be reached the event is not acknowledged and the relay replays it after reconnect.
-//! Duplicates are dropped by `delivery_id`.
+#![doc = include_str!("../README.md")]
 
 use std::collections::{HashSet, VecDeque};
 use std::time::Duration;

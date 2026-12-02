@@ -9,8 +9,8 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-hickory-proto = "0.26.3"
-hickory-server = "0.26.3"
+hickory-proto = "0.26.4"
+hickory-server = "0.26.4"
 async-trait = "0.1"
 tokio = { version = "1.54.1", features = ["full"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
