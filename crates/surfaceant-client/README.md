@@ -4,12 +4,16 @@ Let a program on your machine be reached from the internet without opening a por
 WebSocket to a SurfaceAnt relay; every request the relay receives for your channel is replayed, untouched, to your
 program over plain HTTP on this machine. Your program checks the sender's signature itself; the relay never holds your secret.
 
+Needs Rust 1.89 or newer (`rustc --version`).
+
 ## Try it in one command (no account, no network)
 
 ```sh
 git clone https://github.com/ThinkersJournal/surfaceant && cd surfaceant
 cargo run -p surfaceant-client --example hello
 ```
+
+The first build compiles about 75 crates and takes a minute or more with no progress message before the output appears; it has not hung.
 
 It starts a stand-in relay and a stand-in program inside one process and prints:
 
@@ -23,7 +27,10 @@ client stopped: done: demo finished
 
 ## Use it
 
+In a new project (not inside the clone above):
+
 ```sh
+cargo new myapp && cd myapp
 cargo add surfaceant-client
 cargo add tokio --features rt-multi-thread,macros
 ```
@@ -36,7 +43,7 @@ async fn main() {
     let cfg = Config {
         relay: "wss://relay.example".into(),          // your relay; ws:// is accepted only to a loopback address
         channel_id: "your-channel-id".into(),          // from whoever runs the relay
-        token: std::env::var("SURFACEANT_TOKEN").unwrap(), // keep it out of source control
+        token: std::env::var("SURFACEANT_TOKEN").expect("set SURFACEANT_TOKEN"), // keep it out of source control
         target: "http://127.0.0.1:8080".into(),        // your program
     };
     let why = run(cfg, |event, status| println!("event {} -> {status:?}", event.seq)).await;
@@ -44,7 +51,7 @@ async fn main() {
 }
 ```
 
-You need a relay, a channel id and a token: the channel id and token come from whoever runs the relay (there is no public relay yet; to run your own see [`docs/DEPLOY.md`](https://github.com/ThinkersJournal/surfaceant/blob/main/docs/DEPLOY.md)). Export the token as `SURFACEANT_TOKEN` before `cargo run`.
+You need a relay, a channel id and a token: the channel id and token come from whoever runs the relay (there is no public relay yet; to run your own see [`docs/DEPLOY.md`](https://github.com/ThinkersJournal/surfaceant/blob/main/docs/DEPLOY.md)). Export the token as `SURFACEANT_TOKEN` before `cargo run`. The callback prints only when an event arrives, so a relay that cannot be reached looks silent until `run` returns.
 
 `run` reconnects with a growing pause until the relay tells it to stop, then returns the reason. Delivery is at-least-once:
 an event is acknowledged once your program has answered with any HTTP status; if it cannot be reached the relay replays the
