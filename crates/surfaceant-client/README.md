@@ -44,6 +44,8 @@ async fn main() {
 }
 ```
 
+You need a relay, a channel id and a token: the channel id and token come from whoever runs the relay (there is no public relay yet; to run your own see [`docs/DEPLOY.md`](https://github.com/ThinkersJournal/surfaceant/blob/main/docs/DEPLOY.md)). Export the token as `SURFACEANT_TOKEN` before `cargo run`.
+
 `run` reconnects with a growing pause until the relay tells it to stop, then returns the reason. Delivery is at-least-once:
 an event is acknowledged once your program has answered with any HTTP status; if it cannot be reached the relay replays the
 event after the next connect. A repeated delivery id is dropped. If the relay or token is wrong, `run` returns or retries
