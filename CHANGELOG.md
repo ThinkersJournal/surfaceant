@@ -2,6 +2,10 @@
 
 Versions are allocated by the portfolio PM at merge time; one version covers every crate in the workspace.
 
+## 0.1.2 - 2026-12-02 (allocated by pm-assist; lock only: curve25519-dalek 5.0.0 to 5.1.0 for RUSTSEC-2026-0620; no code change; not breaking)
+
+- Dependencies: `Cargo.lock` takes `curve25519-dalek` 5.1.0, the patched version. No source or API change.
+
 ## 0.1.1 - 2026-11-26 (allocated by pm-assist; CI only: portfolio workflow pinned to coderipper 467fd259, 0.48.1; no code change; not breaking)
 
 ## 0.1.0 (snapshot carrier; this release also ships the 0.0.20 to 0.0.22 entries and the breaking entry below; allocated by pm-assist 2026-11-23)
