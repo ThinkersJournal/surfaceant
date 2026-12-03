@@ -51,7 +51,7 @@ async fn main() {
 }
 ```
 
-You need a relay, a channel id and a token: the channel id and token come from whoever runs the relay (there is no public relay yet; to run your own see [`docs/DEPLOY.md`](https://github.com/ThinkersJournal/surfaceant/blob/main/docs/DEPLOY.md)). Export the token as `SURFACEANT_TOKEN` before `cargo run`. The callback prints only when an event arrives, so a relay that cannot be reached looks silent until `run` returns.
+You need a relay, a channel id and a token: the channel id and token come from whoever runs the relay (there is no public relay yet; to run your own see [`docs/DEPLOY.md`](https://github.com/ThinkersJournal/surfaceant/blob/main/docs/DEPLOY.md)). Export the token as `SURFACEANT_TOKEN` before `cargo run` (PowerShell: `$env:SURFACEANT_TOKEN="your-token"`). The callback prints only when an event arrives, so a relay that cannot be reached looks silent until `run` returns.
 
 `run` reconnects with a growing pause until the relay tells it to stop, then returns the reason. Delivery is at-least-once:
 an event is acknowledged once your program has answered with any HTTP status; if it cannot be reached the relay replays the
@@ -62,4 +62,4 @@ with the relay's reason; a `ws://` relay that is not on loopback stops with a me
 
 Pre-1.0: a breaking change raises the second number. The relay is a Cloudflare Worker in the same repository; there is no
 public relay yet, so today you run your own (`docs/DEPLOY.md`). Minimum Rust: 1.89. Licensed under either of Apache-2.0
-([`LICENSE-APACHE`](LICENSE-APACHE)) or MIT ([`LICENSE-MIT`](LICENSE-MIT)), at your option.
+([`LICENSE-APACHE`](https://github.com/ThinkersJournal/surfaceant/blob/main/LICENSE-APACHE)) or MIT ([`LICENSE-MIT`](https://github.com/ThinkersJournal/surfaceant/blob/main/LICENSE-MIT)), at your option.
