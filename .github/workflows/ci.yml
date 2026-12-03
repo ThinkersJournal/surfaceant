@@ -49,6 +49,7 @@ jobs:
           toolchain: stable
       - run: cargo test --workspace --all-features --no-fail-fast
       - name: README hello-world runs and prints what the README says
+        timeout-minutes: 10
         shell: bash
         run: |
           out=$(cargo run -q -p surfaceant-client --example hello)
