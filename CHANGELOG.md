@@ -2,6 +2,11 @@
 
 Versions are allocated by the portfolio PM at merge time; one version covers every crate in the workspace.
 
+## 0.1.3 - first-release readiness (version carried by the lane; pm-assist allocates; not breaking)
+
+- `surfaceant-client` and `surfaceant-proto`: crate READMEs (the client's has a one-command hello-world, `cargo run -p surfaceant-client --example hello`, run and compared with the README in CI), `readme`/`keywords`/`categories`, licence files in each crate, the README is the crate documentation (its Rust example is compiled by `cargo test`). `surfaceant-client` depends on `surfaceant-proto` with a version as well as a path. CI: an MSRV job on 1.89. Dependencies: `sha2` 0.11.3, `hickory-proto` and `hickory-server` 0.26.4. Nothing is published; `publish = false` stays until the PM lifts it. See `docs/FIRST-RELEASE.md`.
+- **Yank policy:** a version is yanked only for a correctness bug that silently gives wrong results (for example an event delivered altered, dropped without being acknowledged-as-delivered, or delivered to the wrong target), a security problem, or a licence or provenance error; an ordinary bug is fixed forward in a patch release. Each yank is recorded here with the reason and the fixing version.
+
 ## 0.1.2 - 2026-12-02 (allocated by pm-assist; lock only: curve25519-dalek 5.0.0 to 5.1.0 for RUSTSEC-2026-0620; no code change; not breaking)
 
 - Dependencies: `Cargo.lock` takes `curve25519-dalek` 5.1.0, the patched version. No source or API change.

@@ -68,7 +68,7 @@ impl EdgeHandler {
             Data::Aaaa(a) => RData::AAAA(AAAA(*a)),
             Data::Ns(n) => RData::NS(NS(Name::from_ascii(format!("{n}.")).ok()?)),
             Data::Soa => RData::SOA(self.soa.clone()),
-            Data::Txt(t) => RData::TXT(TXT::new(vec![t.clone()])),
+            Data::Txt(t) => RData::TXT(TXT::try_new(std::iter::once(t.clone().into_bytes())).ok()?),
             Data::Hinfo => RData::HINFO(HINFO::new("RFC8482".into(), String::new())),
             Data::Caa(issuer) => RData::CAA(CAA::new_issue(
                 false,

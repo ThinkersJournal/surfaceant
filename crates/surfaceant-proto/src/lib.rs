@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Wire frames of the SurfaceAnt relay protocol (events mode), shared by the Worker and the client.
-//!
-//! Every frame is one JSON object in one WebSocket text frame, tagged by `type`. The handshake frames
-//! (`hello`, `welcome`) carry the protocol version `v`; see `docs/DESIGN.md` section 3.
+#![doc = include_str!("../README.md")]
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
