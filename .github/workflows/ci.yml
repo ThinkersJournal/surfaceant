@@ -55,8 +55,7 @@ jobs:
           echo "$out"
           # every line of the README's output block must be what the example printed
           awk '/^```text/{f=1;next}/^```/{f=0}f' crates/surfaceant-client/README.md | while IFS= read -r line; do
-            printf '%s
-' "$out" | grep -qxF "$line" || { echo "README line not printed by the example: $line"; exit 1; }
+            grep -qxF -- "$line" <<<"$out" || { echo "README line not printed by the example: $line"; exit 1; }
           done
 
   msrv:
