@@ -27,6 +27,12 @@ CREATE TABLE IF NOT EXISTS acme (
     expires_at INTEGER NOT NULL,          -- unix seconds
     PRIMARY KEY (name, value)
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS channels (
+    id            TEXT PRIMARY KEY,           -- self-validating channel id (HMAC under CHANNEL_KEY)
+    token_hash    TEXT NOT NULL,              -- SHA-256 hex of the connection token, never the token
+    abuse_contact TEXT,
+    disabled      INTEGER NOT NULL DEFAULT 0
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS usage_log (
     date_utc               TEXT PRIMARY KEY,  -- YYYY-MM-DD
     distinct_holders       INTEGER NOT NULL,

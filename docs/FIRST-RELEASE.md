@@ -20,7 +20,8 @@ are services, not libraries, and stay unpublished.
   Apache-2.0 text is the canonical one (0.0.22, sha256 cfc7749b...).
 - **No `NOTICE` file**, none needed: no third-party file is vendored in a publishable crate (the crates hold our own source only). `docs/NOTICE-AND-TERMS.md` is the service abuse/terms draft, not a licence NOTICE.
 - `cargo package -p surfaceant-proto --list`: `Cargo.toml`, `Cargo.lock`, `LICENSE-*`, `README.md`, `src/lib.rs`. The client's package list could not be read
-  while `surfaceant-proto` is unpublished (cargo resolves the version from crates.io): UNVERIFIED until the proto crate is published.
+  while `surfaceant-proto` was unpublished (cargo resolves the version from crates.io). Both crates are now published (0.1.6) and
+  build from crates.io in a scratch project (2026-12-04).
 
 ## 3. Metadata
 `surfaceant-proto` and `-client`: version (workspace, 0.1.3), edition 2024, rust-version 1.89, `MIT OR Apache-2.0`, repository, description,

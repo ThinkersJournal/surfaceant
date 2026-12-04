@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Pure relay logic with no Workers runtime dependency, so it is unit-tested on the host:
+//! Pure relay logic shared by the Worker and the relay server (no runtime dependency):
 //! channel ids, connection tokens, delivery ids, header filtering, rate limiting and limits.
 
 use hmac::{Hmac, KeyInit, Mac};
@@ -136,7 +136,7 @@ pub fn abuse_contact_is_valid(s: &str) -> bool {
 /// "only kept for long enough for a service that is online to receive it"). Was 24 hours.
 pub const BUFFER_TTL_SECONDS: u64 = 300;
 
-/// Operator-tunable limits (Worker vars), defaults from `docs/DESIGN.md` section 4.
+/// Operator-tunable limits (Worker vars or environment variables), defaults from `docs/DESIGN.md` section 4.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Limits {
     /// Largest accepted request body, in bytes.
@@ -169,7 +169,7 @@ impl Default for Limits {
     }
 }
 
-/// A token bucket; the Durable Object serialises requests, so no locking is needed.
+/// A token bucket; the caller serialises access (the Durable Object, or the channel lock on the server).
 #[derive(Debug, Clone, Copy)]
 pub struct TokenBucket {
     tokens: f64,

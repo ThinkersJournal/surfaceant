@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! SurfaceAnt relay Worker (events mode): the router and one hibernating Durable Object per channel.
-//! See `docs/DESIGN.md`. Pure logic lives in [`logic`] and is unit-tested on the host.
+//! See `docs/DESIGN.md`. Pure logic lives in `surfaceant-logic` and is unit-tested on the host.
 
-pub mod logic;
+pub use surfaceant_logic as logic;
 
 use futures_util::StreamExt;
 use logic::{Limits, TokenBucket};

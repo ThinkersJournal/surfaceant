@@ -10,7 +10,7 @@ readme = "README.md"
 publish = false
 
 [workspace]
-members = ["crates/surfaceant-proto", "crates/surfaceant-client", "crates/surfaceant-edge", "worker"]
+members = ["crates/surfaceant-proto", "crates/surfaceant-client", "crates/surfaceant-edge", "crates/surfaceant-logic", "crates/surfaceant-relay", "worker"]
 
 [workspace.package]
 version = "0.1.6"
