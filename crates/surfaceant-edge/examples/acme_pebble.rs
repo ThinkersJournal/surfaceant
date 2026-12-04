@@ -8,6 +8,7 @@ use std::{path::PathBuf, time::Duration};
 
 use surfaceant_edge::{
     acme::{Issue, issue},
+    certstore::{needs_renewal, store},
     service::{RegistryConfig, serve_registry},
 };
 
@@ -53,6 +54,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let got = issue(&cfg).await?;
         assert!(got.chain_pem.contains("BEGIN CERTIFICATE"));
         assert!(got.key_pem.contains("PRIVATE KEY"));
+        let cert = dir.join("wildcard.pem");
+        store(&cert, &got)?;
+        let now = std::time::UNIX_EPOCH.elapsed()?.as_secs() as i64;
+        assert!(!needs_renewal(&cert, now), "a fresh certificate is kept");
         let left: i64 = surfaceant_edge::registry::open(&db)?.query_row(
             "SELECT COUNT(*) FROM acme",
             [],

@@ -4,6 +4,7 @@
 
 pub mod acme;
 pub mod carrier;
+pub mod certstore;
 pub mod handler;
 pub mod rate;
 pub mod registry;

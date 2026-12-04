@@ -2649,9 +2649,11 @@ dependencies = [
  "hickory-proto",
  "hickory-server",
  "instant-acme",
+ "rcgen",
  "rusqlite",
  "serde_json",
  "tokio",
+ "x509-parser",
 ]
 
 [[package]]
