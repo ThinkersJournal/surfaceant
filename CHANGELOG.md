@@ -2,7 +2,7 @@
 
 Versions are allocated by the portfolio PM at merge time; one version covers every crate in the workspace.
 
-## Unreleased
+## 0.1.5 - 2026-12-04 (allocated by pm-assist; publishable libraries; not breaking)
 
 - `surfaceant-proto` and `surfaceant-client`: the two library crates are publishable.
 
