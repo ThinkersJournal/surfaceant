@@ -205,6 +205,19 @@ CireSnave's rule for the relay and the edge, in his words in substance: we do no
 
 The rule is a term for users: see `NOTICE-AND-TERMS.md` section 4, item 7.
 
+### 3.7 How the edge reaches the relay (open; options, 2026-12-04)
+
+The relay speaks plain HTTP and binds loopback only; 3.3 needs one process that owns 443 and routes by SNI. Section 3.6 allows no plain HTTP that another machine or container network can reach.
+
+| Option | How | For | Against |
+|---|---|---|---|
+| A. TLS inside the relay | The relay terminates TLS itself | One process | The relay would own 443, so SNI passthrough (3.3) would have to live in it too |
+| B. `edge` shares the relay's network namespace (recommended) | One pod: `edge` terminates TLS and forwards to `127.0.0.1` | The relay is unchanged; nothing plain leaves the namespace | Anything else in that namespace could reach the relay, so nothing else goes in it |
+| C. Unix socket on a shared volume | The relay listens on a socket file only `edge` can open | File permissions say who may connect | New listener code; cannot be tested on Windows |
+| D. TLS between `edge` and the relay | A second certificate pair on a container network | Works across hosts | Another key to issue and rotate, for two processes on one box |
+
+With B or C the per-source limit of 5.1 lives in `edge`, which is the only process that sees the client's address.
+
 ## 4. The per-user page
 
 Served by `page` at `<user>.thinkersjournal.net`, terminated with our wildcard. Static content built from the database and
