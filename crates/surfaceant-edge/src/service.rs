@@ -99,6 +99,24 @@ fn build(cfg: &RegistryConfig, apex: &str) -> Result<Synth, String> {
     })
 }
 
+/// Write the usage-log row (section 8.2) for the UTC day of `now_unix`. Box A only: a box
+/// that installs snapshots receives the row with them and must not write its own. No
+/// certificate is issued before slice 4, so that count is 0.
+fn log_usage(cfg: &RegistryConfig, now_unix: i64) -> Result<(), String> {
+    if cfg.snapshot.is_some() {
+        return Ok(());
+    }
+    let conn = registry::open(&cfg.db).map_err(|e| e.to_string())?;
+    let date: String = conn
+        .query_row("SELECT date(?1, 'unixepoch')", [now_unix], |r| r.get(0))
+        .map_err(|e| e.to_string())?;
+    registry::record_usage(&conn, &date, 0).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// How often the day's usage row is rewritten.
+const USAGE_EVERY: Duration = Duration::from_secs(3600);
+
 /// A running registry-backed server and its reload task.
 pub struct Running {
     pub edge: Edge<EdgeHandler>,
@@ -129,9 +147,16 @@ pub async fn serve_registry(cfg: RegistryConfig) -> Result<Running, String> {
     let edge = bind_both(handler, cfg.bind).await?;
     let reloader = tokio::spawn(async move {
         let mut last_seq: Option<u64> = None;
+        let mut usage_written: Option<Instant> = None;
         let mut tick = tokio::time::interval(cfg.reload);
         tick.tick().await; // the first tick is immediate; we just loaded
         loop {
+            if usage_written.is_none_or(|t| t.elapsed() >= USAGE_EVERY) {
+                match log_usage(&cfg, now_unix()) {
+                    Ok(()) => usage_written = Some(Instant::now()),
+                    Err(e) => eprintln!("surfaceant-edge: usage log: {e}"),
+                }
+            }
             tick.tick().await;
             if let Some(a) = cfg.snapshot.as_ref().and_then(|i| i.pull) {
                 let inbox = cfg
@@ -179,6 +204,50 @@ pub async fn serve_registry(cfg: RegistryConfig) -> Result<Running, String> {
 mod tests {
     use super::*;
     use ed25519_dalek::SigningKey;
+
+    #[test]
+    fn usage_row_is_written_for_the_utc_day_on_box_a_only() {
+        let d = std::env::temp_dir().join(format!("sa-usage-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let mut cfg = RegistryConfig {
+            origin: "fixture.test.".into(),
+            db: d.join("a.db"),
+            bind: "127.0.0.1:0".parse().unwrap(),
+            edge_a: vec![],
+            edge_aaaa: vec![],
+            ns: vec![],
+            caa: vec![],
+            ttl: 300,
+            limit: None,
+            reload: Duration::from_secs(1),
+            snapshot: None,
+        };
+        registry::open(&cfg.db)
+            .unwrap()
+            .execute("INSERT INTO names VALUES ('bob', 1, 0)", [])
+            .unwrap();
+        let rows = |db: &std::path::Path| -> Vec<(String, i64)> {
+            let c = registry::open(db).unwrap();
+            let mut st = c
+                .prepare("SELECT date_utc, names_total FROM usage_log ORDER BY date_utc")
+                .unwrap();
+            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap()
+        };
+        log_usage(&cfg, 86_399).unwrap();
+        assert_eq!(rows(&cfg.db), [("1970-01-01".to_string(), 1)]);
+        cfg.snapshot = Some(SnapshotIngest {
+            pull: None,
+            inbox: d.join("in.snap"),
+            key: SigningKey::from_bytes(&[3; 32]).verifying_key(),
+        });
+        log_usage(&cfg, 86_400).unwrap();
+        assert_eq!(rows(&cfg.db).len(), 1, "box B writes nothing");
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn ingest_installs_once_then_refuses_replay_and_a_wrong_key_and_always_consumes_the_inbox() {
