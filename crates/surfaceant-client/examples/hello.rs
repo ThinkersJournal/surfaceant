@@ -37,6 +37,10 @@ async fn main() {
                     break (head.to_string(), body.to_string());
                 }
             }
+            assert!(
+                n != 0,
+                "connection closed before the end of the request head"
+            );
         };
         println!("your program got: {}", head.lines().next().unwrap());
         println!("with body: {body}");
