@@ -7,10 +7,20 @@
 //!
 //! Registry mode answers from `registry.db` per query (`docs/DESIGN-VPS-EDGE.md` 1.1) and
 //! reloads it every `--reload-secs` (default 5), keeping the last good copy on a failed reload.
+//!
+//! With `--acme-directory` (registry mode) it also obtains the apex and wildcard certificate
+//! by DNS-01, stores it at `--acme-cert` and renews it. Tested against Pebble only.
 
-use std::{net::SocketAddr, path::PathBuf, process::ExitCode, time::Duration};
+use std::{
+    net::SocketAddr,
+    path::{Path, PathBuf},
+    process::ExitCode,
+    time::Duration,
+};
 
 use surfaceant_edge::{
+    acme::{Issue, issue},
+    certstore::renew_once,
     rate::Limit,
     service::{RegistryConfig, SnapshotIngest, serve_registry},
 };
@@ -55,7 +65,7 @@ fn parse_pubkey(hex: &str) -> Result<ed25519_dalek::VerifyingKey, String> {
     ed25519_dalek::VerifyingKey::from_bytes(&arr).map_err(|e| format!("bad --snapshot-pubkey: {e}"))
 }
 
-const USAGE: &str = "usage: surfaceant-edge --origin <zone.> (--zone-file <path> | --registry <db> --edge-a <ip,..> [--edge-aaaa <ip,..>] [--ns <host,..>] [--caa <issuer,..>] [--rate <q/s>] [--burst <n>] [--reload-secs <n>] [--snapshot-inbox <file> --snapshot-pubkey <hex> [--snapshot-pull <addr:port>]]) [--bind <addr:port>] [--snapshot-serve <addr:port> --snapshot-file <path>]";
+const USAGE: &str = "usage: surfaceant-edge --origin <zone.> (--zone-file <path> | --registry <db> --edge-a <ip,..> [--edge-aaaa <ip,..>] [--ns <host,..>] [--caa <issuer,..>] [--rate <q/s>] [--burst <n>] [--reload-secs <n>] [--snapshot-inbox <file> --snapshot-pubkey <hex> [--snapshot-pull <addr:port>]]) [--bind <addr:port>] [--snapshot-serve <addr:port> --snapshot-file <path>] [--acme-directory <https url> --acme-account <file> --acme-cert <file> --acme-ns <addr:port,..> [--acme-ca-root <pem>] [--acme-wait-secs <n>]]";
 
 fn registry_config(args: &[String], origin: &str, db: String) -> Result<RegistryConfig, String> {
     let edge_a = list(args, "--edge-a")?;
@@ -102,6 +112,33 @@ fn registry_config(args: &[String], origin: &str, db: String) -> Result<Registry
     })
 }
 
+/// `--acme-directory` turns on certificate issue and renewal (registry mode, box A).
+fn acme_config(
+    args: &[String],
+    origin: &str,
+    db: &Path,
+) -> Result<Option<(Issue, PathBuf)>, String> {
+    let Some(directory) = arg(args, "--acme-directory") else {
+        return Ok(None);
+    };
+    let need = |n: &str| arg(args, n).ok_or(format!("{n} is required with --acme-directory"));
+    let apex = origin.trim_end_matches('.').to_ascii_lowercase();
+    let cert = PathBuf::from(need("--acme-cert")?);
+    let issue = Issue {
+        directory,
+        ca_root: arg(args, "--acme-ca-root").map(PathBuf::from),
+        account_file: PathBuf::from(need("--acme-account")?),
+        names: vec![apex.clone(), format!("*.{apex}")],
+        db: db.to_owned(),
+        nameservers: list(args, "--acme-ns")?,
+        propagation_timeout: Duration::from_secs(num(args, "--acme-wait-secs", 120)?),
+    };
+    if issue.nameservers.is_empty() {
+        return Err("--acme-ns (every authoritative server, addr:port) is required".into());
+    }
+    Ok(Some((issue, cert)))
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
@@ -146,6 +183,16 @@ async fn main() -> ExitCode {
                 return ExitCode::from(2);
             }
         };
+        let acme = match acme_config(&args, &origin, &cfg.db) {
+            Ok(a) => a,
+            Err(e) => {
+                eprintln!(
+                    "surfaceant-edge: {e}
+{USAGE}"
+                );
+                return ExitCode::from(2);
+            }
+        };
         let mut run = match serve_registry(cfg).await {
             Ok(r) => r,
             Err(e) => {
@@ -157,7 +204,21 @@ async fn main() -> ExitCode {
             "surfaceant-edge: serving {origin} from the registry on udp {} and tcp {}",
             run.edge.udp, run.edge.tcp
         );
+        let renewal = acme.map(|(issue_cfg, cert)| {
+            tokio::spawn(async move {
+                loop {
+                    let now = std::time::UNIX_EPOCH
+                        .elapsed()
+                        .map_or(i64::MAX, |d| d.as_secs() as i64);
+                    let wait = renew_once(&cert, now, || issue(&issue_cfg)).await;
+                    tokio::time::sleep(wait).await;
+                }
+            })
+        });
         let _ = tokio::signal::ctrl_c().await;
+        if let Some(r) = renewal {
+            r.abort();
+        }
         run.reloader.abort();
         let _ = run.edge.server.shutdown_gracefully().await;
         return ExitCode::SUCCESS;

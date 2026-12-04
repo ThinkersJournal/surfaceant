@@ -19,7 +19,7 @@ use instant_acme::{
     Account, AccountCredentials, AuthorizationStatus, ChallengeType, Identifier, NewAccount,
     NewOrder, OrderStatus, RetryPolicy,
 };
-use rusqlite::{Connection, params};
+use rusqlite::params;
 use tokio::{net::UdpSocket, time::Instant};
 
 /// How long a challenge row stays servable if nothing removes it.
@@ -52,10 +52,13 @@ pub async fn issue(cfg: &Issue) -> Result<Issued, String> {
     if cfg.nameservers.is_empty() {
         return Err("at least one nameserver to check is required".into());
     }
-    let conn = crate::registry::open(&cfg.db).map_err(|e| format!("registry open: {e}"))?;
+    // The database is opened per use: a connection must not be held across an await.
+    let open = || crate::registry::open(&cfg.db).map_err(|e| format!("registry open: {e}"));
+    drop(open()?);
     let account = account(cfg).await?;
     let mut written = Vec::new();
-    let result = order(cfg, &account, &conn, &mut written).await;
+    let result = order(cfg, &account, &mut written).await;
+    let conn = open()?;
     for (name, value) in &written {
         if let Err(e) = conn.execute(
             "DELETE FROM acme WHERE name = ?1 AND value = ?2",
@@ -118,7 +121,6 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 async fn order(
     cfg: &Issue,
     account: &Account,
-    conn: &Connection,
     written: &mut Vec<(String, String)>,
 ) -> Result<Issued, String> {
     let err = |e: instant_acme::Error| format!("acme: {e}");
@@ -141,11 +143,13 @@ async fn order(
             .duration_since(UNIX_EPOCH)
             .map_err(|e| e.to_string())?
             .as_secs() as i64;
-        conn.execute(
-            "INSERT OR REPLACE INTO acme VALUES (?1, ?2, ?3)",
-            params![name, value, now + CHALLENGE_TTL_SECS],
-        )
-        .map_err(|e| format!("challenge write: {e}"))?;
+        crate::registry::open(&cfg.db)
+            .map_err(|e| format!("registry open: {e}"))?
+            .execute(
+                "INSERT OR REPLACE INTO acme VALUES (?1, ?2, ?3)",
+                params![name, value, now + CHALLENGE_TTL_SECS],
+            )
+            .map_err(|e| format!("challenge write: {e}"))?;
         written.push((name, value));
     }
 
