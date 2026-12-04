@@ -6,13 +6,13 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish.workspace = true
+publish = true
 readme = "README.md"
 keywords = ["webhook", "tunnel", "relay"]
 categories = ["network-programming"]
 
 [dependencies]
-surfaceant-proto = { version = "0.1.4", path = "../surfaceant-proto" }
+surfaceant-proto = { version = "0.1.5", path = "../surfaceant-proto" }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink"] }
 tokio = { version = "1", features = ["rt", "macros", "time", "net", "io-util", "sync"] }
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
