@@ -18,6 +18,7 @@ ed25519-dalek = "3.0.0"
 instant-acme = { version = "0.8.6", default-features = false, features = ["hyper-rustls", "ring", "rcgen"] }
 serde_json = "1.0.154"
 x509-parser = "0.18.1"
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
 
 [dev-dependencies]
 rcgen = "0.14.10"

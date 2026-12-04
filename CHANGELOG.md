@@ -8,6 +8,7 @@ Versions are allocated by the portfolio PM at merge time; one version covers eve
 - `surfaceant-logic` (new, unpublished): the relay logic shared with the Worker, moved from `worker/src/logic.rs`.
 - edge: `registry.db` gains a `channels` table; in registry mode without a snapshot inbox it now writes the daily usage-log row.
 - edge: issue our apex and wildcard certificate by DNS-01 through our own DNS server (`surfaceant_edge::acme`), tested against Pebble only (DESIGN-VPS-EDGE slice 4, first part).
+- edge: renewal of that certificate (`surfaceant-edge --acme-directory`), and `surfaceant-front`, the TLS front before the relay. Local only.
 - edge: fix `_acme-challenge.<apex>` answering NXDOMAIN while a challenge was live.
 
 ## 0.1.6 - 2026-12-04 (allocated by pm-assist; example only; not breaking)
