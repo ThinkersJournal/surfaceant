@@ -2,6 +2,10 @@
 
 Versions are allocated by the portfolio PM at merge time; one version covers every crate in the workspace.
 
+## 0.1.4 - 2026-12-04 (allocated by the gate; CI only)
+
+- CI: the README hello-world step is bounded at 10 minutes.
+
 ## 0.1.3 - first-release readiness (version carried by the lane; pm-assist allocates; not breaking)
 
 - `surfaceant-client` and `surfaceant-proto`: crate READMEs (the client's has a one-command hello-world, `cargo run -p surfaceant-client --example hello`, run and compared with the README in CI), `readme`/`keywords`/`categories`, licence files in each crate, the README is the crate documentation (its Rust example is compiled by `cargo test`). `surfaceant-client` depends on `surfaceant-proto` with a version as well as a path. CI: an MSRV job on 1.89. Dependencies: `sha2` 0.11.3, `hickory-proto` and `hickory-server` 0.26.4. Nothing is published; `publish = false` stays until the PM lifts it. See `docs/FIRST-RELEASE.md`.
