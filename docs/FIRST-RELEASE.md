@@ -1,6 +1,6 @@
 # First-release readiness (a check, not a publish)
 
-Asked by pm-ants 2026-12-02 (PM GO). **Nothing is published; `publish = false` stays in every crate until the PM lifts it.**
+Asked by pm-ants 2026-12-02 (PM GO). **`surfaceant-proto` and `surfaceant-client` are published on crates.io; the edge, the Worker and the root crate are not. No relay is public. The sections below record the readiness check as measured before the release.**
 Facts only; anything not run is marked UNVERIFIED. Measured on branch `first-release-readiness` (on `origin/main` 2e564d3,
 0.1.2, plus this PR as 0.1.3), rustc 1.99.1 stable, Windows 11, 2026-12-02. Format follows cpufish `docs/FIRST-RELEASE.md`.
 
