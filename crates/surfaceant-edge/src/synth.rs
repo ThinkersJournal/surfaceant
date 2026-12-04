@@ -154,6 +154,12 @@ impl Synth {
         if rel.split('.').any(str::is_empty) {
             return Answer::NxDomain;
         }
+        // Our own DNS-01 challenge (our wildcard, DESIGN-VPS-EDGE 3.1): it has no owner label.
+        if rel == "_acme-challenge"
+            && let Some(vals) = self.registry.acme.get(&name)
+        {
+            return pick(vals.iter().cloned().map(Data::Txt).collect(), qtype);
+        }
         // The label directly below the apex decides who owns the name.
         let owner = rel.rsplit('.').next().unwrap_or(&rel);
         let depth = rel.split('.').count();
@@ -172,7 +178,7 @@ impl Synth {
         // `_acme-challenge.<user>[.<more>]`: TXT from the live table; the name exists only
         // while a challenge is live (otherwise it falls through to the edge address below,
         // so a CNAME-free DNS-01 lookup still gets NODATA for TXT).
-        if (rel.starts_with("_acme-challenge.") || rel == "_acme-challenge")
+        if rel.starts_with("_acme-challenge.")
             && let Some(vals) = self.registry.acme.get(&name)
         {
             let all: Vec<Data> = vals.iter().cloned().map(Data::Txt).collect();
@@ -272,6 +278,19 @@ mod tests {
             Answer::NxDomain
         );
         assert_eq!(s.answer("x.alice.zone.test", QType::Txt), Answer::NoData);
+    }
+
+    #[test]
+    fn our_own_challenge_at_the_apex_is_served_only_while_live() {
+        let mut s = synth();
+        let q = "_acme-challenge.zone.test";
+        assert_eq!(s.answer(q, QType::Txt), Answer::NxDomain);
+        s.registry.acme.insert(q.into(), vec!["own".into()]);
+        assert_eq!(
+            s.answer(q, QType::Txt),
+            Answer::Records(vec![Data::Txt("own".into())])
+        );
+        assert_eq!(s.answer(q, QType::A), Answer::NoData);
     }
 
     #[test]

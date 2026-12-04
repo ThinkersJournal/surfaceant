@@ -147,6 +147,27 @@ jobs:
           done
           E2E_RELAY=127.0.0.1:8793 E2E_ADMIN_SECRET=ci-admin-secret cargo run -p surfaceant-client --example e2e || { cat relay.log; exit 1; }
 
+  acme:
+    name: acme (our DNS + Pebble, a local test CA)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
+        with:
+          toolchain: stable
+      - run: cargo build --locked -p surfaceant-edge --example acme_pebble
+      - name: issue the apex + wildcard certificate from Pebble (no public CA is contacted)
+        env:
+          PEBBLE: ghcr.io/letsencrypt/pebble@sha256:ddf230642b1a584f519f32e347de1b05a6e4c1f6c35c1863b33effeab5f78199
+        run: |
+          c=$(docker create "$PEBBLE")
+          docker cp "$c:/test/certs/pebble.minica.pem" "$RUNNER_TEMP/pebble-root.pem"
+          docker rm "$c"
+          docker run -d --name pebble --network host -e PEBBLE_VA_NOSLEEP=1 "$PEBBLE" -config test/config/pebble-config.json -dnsserver 127.0.0.1:15353
+          curl -sk -o /dev/null --retry 30 --retry-connrefused --retry-delay 1 https://localhost:14000/dir
+          PEBBLE_ROOT="$RUNNER_TEMP/pebble-root.pem" cargo run --locked -p surfaceant-edge --example acme_pebble || { docker logs pebble; exit 1; }
+
   deny:
     name: cargo deny (advisories, licences, bans, sources)
     runs-on: ubuntu-latest
