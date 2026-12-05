@@ -9,7 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-surfaceant-proto = { version = "0.1.6", path = "../surfaceant-proto" }
+surfaceant-proto = { version = "0.1.7", path = "../surfaceant-proto" }
 surfaceant-logic = { path = "../surfaceant-logic" }
 surfaceant-edge = { path = "../surfaceant-edge" }
 age = "0.13.0"
@@ -22,6 +22,6 @@ time = { version = "0.3", features = ["formatting"] }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal"] }
 
 [dev-dependencies]
-surfaceant-client = { version = "0.1.6", path = "../surfaceant-client" }
+surfaceant-client = { version = "0.1.7", path = "../surfaceant-client" }
 tokio-tungstenite = "0.30.0"
 age = "0.13.0"
