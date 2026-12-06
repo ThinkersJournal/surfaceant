@@ -2,7 +2,7 @@
 
 Versions are allocated by the portfolio PM at merge time; one version covers every crate in the workspace.
 
-## Unreleased
+## 0.2.0 - 2026-12-06 (allocated by pm-assist; **Breaking** for the unpublished edge crate only)
 
 - edge: `surfaceant-front` is now an HTTP/1.1 proxy: per-source request limit (`429`), idle and request timeouts, and `/admin` refused unless `--allow-admin`. WebSocket upgrades pass through.
 - edge: `surfaceant-edge --acme-cert-group-read` stores the certificate and key file as 0640 (default stays 0600), for a front running as another user.
