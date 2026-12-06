@@ -13,6 +13,7 @@ pub mod registry;
 pub mod service;
 pub mod snapshot;
 pub mod synth;
+mod watched;
 
 use std::{net::SocketAddr, path::Path, sync::Arc, time::Duration};
 

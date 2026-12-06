@@ -1,7 +1,7 @@
 //! Slice 4: the TLS front (`docs/DESIGN-VPS-EDGE.md` 3.3, 3.6, 3.7 option B). It reads the
 //! ClientHello, terminates TLS with our certificate for the apex and one-label names, and
 //! forwards HTTP/1.1 requests (and WebSocket upgrades) to the relay on loopback, with a
-//! per-source request limit, an idle limit and no `/admin` unless asked. Everything else is closed without a reply: not TLS,
+//! per-source request limit, idle and stalled-write limits and no `/admin` unless asked. Everything else is closed without a reply: not TLS,
 //! no SNI, another zone, or a deeper name (passthrough waits for the stream tunnel, slice 7).
 
 use std::{
@@ -37,6 +37,7 @@ use tokio_rustls::{
 use crate::{
     alert::Alerts,
     rate::{Limit, RateLimiter},
+    watched::{Activity, Watched},
 };
 
 #[derive(Clone)]
@@ -60,8 +61,13 @@ pub struct FrontConfig {
     /// Longest wait for the next request's headers, on a new or a kept-alive connection.
     pub idle_timeout: Duration,
     /// Longest time to send a request and get the response headers back (a slow upload ends
-    /// here). An upgraded (WebSocket) connection has no time limit.
+    /// here).
     pub request_timeout: Duration,
+    /// Longest a write to the client may wait without it taking a byte.
+    pub write_stall_timeout: Duration,
+    /// An upgraded (WebSocket) connection with no bytes either way for this long is closed.
+    /// Keep it above the relay's own limit (90 s) and the client's ping (25 s).
+    pub upgraded_idle_timeout: Duration,
     /// Forward `/admin` paths. Off: they are answered 404 and never reach the relay.
     pub allow_admin: bool,
     /// Told when a replaced certificate file is unusable.
@@ -262,7 +268,7 @@ fn is_admin(path: &str) -> bool {
 }
 
 impl Forward {
-    async fn request(self, mut req: Request<Incoming>) -> Response<Body> {
+    async fn request(self, mut req: Request<Incoming>, activity: Activity) -> Response<Body> {
         if self
             .requests
             .as_ref()
@@ -294,12 +300,16 @@ impl Forward {
         if response.status() == StatusCode::SWITCHING_PROTOCOLS {
             let relay_upgrade = hyper::upgrade::on(&mut response);
             let slot = self.slot.clone();
+            let idle = self.cfg.upgraded_idle_timeout;
             tokio::spawn(async move {
                 let _slot = slot;
                 if let (Ok(c), Ok(r)) = tokio::join!(client_upgrade, relay_upgrade) {
-                    let _ =
-                        tokio::io::copy_bidirectional(&mut TokioIo::new(c), &mut TokioIo::new(r))
-                            .await;
+                    let (mut c, mut r) = (TokioIo::new(c), TokioIo::new(r));
+                    // Either side ending, or nothing moving, drops both.
+                    tokio::select! {
+                        _ = tokio::io::copy_bidirectional(&mut c, &mut r) => {}
+                        _ = activity.idle(idle) => {}
+                    }
                 }
             });
         }
@@ -315,6 +325,8 @@ async fn connection(stream: TcpStream, forward: Forward, certs: Arc<Certs>) {
         if stream.peek(&mut first).await.ok()? != 1 || first[0] != 0x16 {
             return None;
         }
+        let stream = Watched::new(stream, cfg.write_stall_timeout);
+        let activity = stream.activity();
         let start = LazyConfigAcceptor::new(Acceptor::default(), stream)
             .await
             .ok()?;
@@ -325,14 +337,15 @@ async fn connection(stream: TcpStream, forward: Forward, certs: Arc<Certs>) {
         {
             return None;
         }
-        start.into_stream(certs.get()).await.ok()
+        Some((start.into_stream(certs.get()).await.ok()?, activity))
     };
-    let Ok(Some(tls)) = tokio::time::timeout(cfg.handshake_timeout, handshake).await else {
+    let Ok(Some((tls, activity))) = tokio::time::timeout(cfg.handshake_timeout, handshake).await
+    else {
         return;
     };
     let service = service_fn(move |req| {
-        let forward = forward.clone();
-        async move { Ok::<_, std::convert::Infallible>(forward.request(req).await) }
+        let (forward, activity) = (forward.clone(), activity.clone());
+        async move { Ok::<_, std::convert::Infallible>(forward.request(req, activity).await) }
     });
     // An error here is the client's (bad request, timeout, reset): nothing to report.
     let _ = server::Builder::new()

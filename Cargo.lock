@@ -2686,6 +2686,7 @@ dependencies = [
  "axum",
  "futures-util",
  "getrandom 0.4.3",
+ "rcgen",
  "rusqlite",
  "serde_json",
  "surfaceant-client",
@@ -2694,6 +2695,7 @@ dependencies = [
  "surfaceant-proto",
  "time",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite 0.30.0",
 ]
 

@@ -25,3 +25,5 @@ tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "t
 surfaceant-client = { version = "0.2.0", path = "../surfaceant-client" }
 tokio-tungstenite = "0.30.0"
 age = "0.13.0"
+rcgen = "0.14.10"
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
