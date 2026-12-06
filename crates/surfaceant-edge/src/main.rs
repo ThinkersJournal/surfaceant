@@ -20,7 +20,8 @@ use std::{
 
 use surfaceant_edge::{
     acme::{Issue, issue},
-    certstore::renew_once,
+    alert::Stderr,
+    certstore::{KeyAccess, renew_once},
     rate::Limit,
     service::{RegistryConfig, SnapshotIngest, serve_registry},
 };
@@ -65,7 +66,7 @@ fn parse_pubkey(hex: &str) -> Result<ed25519_dalek::VerifyingKey, String> {
     ed25519_dalek::VerifyingKey::from_bytes(&arr).map_err(|e| format!("bad --snapshot-pubkey: {e}"))
 }
 
-const USAGE: &str = "usage: surfaceant-edge --origin <zone.> (--zone-file <path> | --registry <db> --edge-a <ip,..> [--edge-aaaa <ip,..>] [--ns <host,..>] [--caa <issuer,..>] [--rate <q/s>] [--burst <n>] [--reload-secs <n>] [--snapshot-inbox <file> --snapshot-pubkey <hex> [--snapshot-pull <addr:port>]]) [--bind <addr:port>] [--snapshot-serve <addr:port> --snapshot-file <path>] [--acme-directory <https url> --acme-account <file> --acme-cert <file> --acme-ns <addr:port,..> [--acme-ca-root <pem>] [--acme-wait-secs <n>]]";
+const USAGE: &str = "usage: surfaceant-edge --origin <zone.> (--zone-file <path> | --registry <db> --edge-a <ip,..> [--edge-aaaa <ip,..>] [--ns <host,..>] [--caa <issuer,..>] [--rate <q/s>] [--burst <n>] [--reload-secs <n>] [--snapshot-inbox <file> --snapshot-pubkey <hex> [--snapshot-pull <addr:port>]]) [--bind <addr:port>] [--snapshot-serve <addr:port> --snapshot-file <path>] [--acme-directory <https url> --acme-account <file> --acme-cert <file> --acme-ns <addr:port,..> [--acme-ca-root <pem>] [--acme-wait-secs <n>] [--acme-cert-group-read]]";
 
 fn registry_config(args: &[String], origin: &str, db: String) -> Result<RegistryConfig, String> {
     let edge_a = list(args, "--edge-a")?;
@@ -204,13 +205,18 @@ async fn main() -> ExitCode {
             "surfaceant-edge: serving {origin} from the registry on udp {} and tcp {}",
             run.edge.udp, run.edge.tcp
         );
+        let access = if args.iter().any(|a| a == "--acme-cert-group-read") {
+            KeyAccess::OwnerAndGroup
+        } else {
+            KeyAccess::Owner
+        };
         let renewal = acme.map(|(issue_cfg, cert)| {
             tokio::spawn(async move {
                 loop {
                     let now = std::time::UNIX_EPOCH
                         .elapsed()
                         .map_or(i64::MAX, |d| d.as_secs() as i64);
-                    let wait = renew_once(&cert, now, || issue(&issue_cfg)).await;
+                    let wait = renew_once(&cert, now, access, &Stderr, || issue(&issue_cfg)).await;
                     tokio::time::sleep(wait).await;
                 }
             })
