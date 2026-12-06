@@ -26,9 +26,12 @@ use tokio_rustls::{
     },
 };
 
-use crate::rate::{Limit, RateLimiter};
+use crate::{
+    alert::Alerts,
+    rate::{Limit, RateLimiter},
+};
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct FrontConfig {
     pub bind: SocketAddr,
     /// Zone apex, no trailing dot.
@@ -44,6 +47,8 @@ pub struct FrontConfig {
     pub max_per_source: usize,
     /// New connections per source; `None` = unlimited.
     pub rate: Option<Limit>,
+    /// Told when a replaced certificate file is unusable.
+    pub alerts: Alerts,
 }
 
 /// True for the apex and for exactly one label below it.
@@ -75,15 +80,17 @@ fn load(path: &PathBuf) -> Result<Arc<ServerConfig>, String> {
 /// The configuration for the file as it is now; a bad replacement keeps the last good one.
 struct Certs {
     path: PathBuf,
+    alerts: Alerts,
     current: Mutex<(Option<SystemTime>, Arc<ServerConfig>)>,
 }
 
 impl Certs {
-    fn open(path: PathBuf) -> Result<Self, String> {
+    fn open(path: PathBuf, alerts: Alerts) -> Result<Self, String> {
         let seen = modified(&path);
         let cfg = load(&path)?;
         Ok(Self {
             path,
+            alerts,
             current: Mutex::new((seen, cfg)),
         })
     }
@@ -95,7 +102,10 @@ impl Certs {
             c.0 = seen;
             match load(&self.path) {
                 Ok(cfg) => c.1 = cfg,
-                Err(e) => eprintln!("surfaceant-front: ALERT keeping the old certificate: {e}"),
+                Err(e) => self.alerts.alert(
+                    "surfaceant-front",
+                    &format!("keeping the old certificate: {e}"),
+                ),
             }
         }
         c.1.clone()
@@ -166,7 +176,7 @@ pub async fn serve(cfg: FrontConfig) -> Result<(SocketAddr, JoinHandle<()>), Str
             cfg.upstream
         ));
     }
-    let certs = Arc::new(Certs::open(cfg.cert.clone())?);
+    let certs = Arc::new(Certs::open(cfg.cert.clone(), cfg.alerts.clone())?);
     let listener = TcpListener::bind(cfg.bind)
         .await
         .map_err(|e| format!("bind {}: {e}", cfg.bind))?;

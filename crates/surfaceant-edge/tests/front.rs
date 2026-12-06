@@ -2,7 +2,10 @@
 
 use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
 
-use surfaceant_edge::front::{FrontConfig, serve};
+use surfaceant_edge::{
+    alert::{Recorded, Stderr},
+    front::{FrontConfig, serve},
+};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
@@ -64,6 +67,7 @@ fn config(name: &str, upstream: SocketAddr) -> (FrontConfig, CertificateDer<'sta
         max_connections: 64,
         max_per_source: 32,
         rate: None,
+        alerts: Arc::new(Stderr),
     };
     (cfg, der)
 }
@@ -158,7 +162,9 @@ async fn one_source_cannot_hold_more_than_its_share() {
 
 #[tokio::test]
 async fn a_replaced_certificate_is_picked_up_and_a_broken_one_is_not() {
-    let (cfg, old) = config("reload", echo().await);
+    let (mut cfg, old) = config("reload", echo().await);
+    let sink = Arc::new(Recorded::default());
+    cfg.alerts = sink.clone();
     let path = cfg.cert.clone();
     let (addr, _task) = serve(cfg).await.unwrap();
     // File times are coarse on some systems.
@@ -166,9 +172,15 @@ async fn a_replaced_certificate_is_picked_up_and_a_broken_one_is_not() {
     let new = certificate(&path);
     echoes(&mut tls(addr, &new, "zone.test").await.unwrap()).await;
     assert!(tls(addr, &old, "zone.test").await.is_err());
+    assert!(sink.taken().is_empty(), "a good replacement is silent");
     tokio::time::sleep(Duration::from_millis(1100)).await;
     std::fs::write(&path, "garbage").unwrap();
     echoes(&mut tls(addr, &new, "zone.test").await.unwrap()).await;
+    echoes(&mut tls(addr, &new, "zone.test").await.unwrap()).await;
+    let raised = sink.taken();
+    assert_eq!(raised.len(), 1, "once per bad file, not per connection");
+    assert_eq!(raised[0].0, "surfaceant-front");
+    assert!(raised[0].1.starts_with("keeping the old certificate"));
 }
 
 #[tokio::test]

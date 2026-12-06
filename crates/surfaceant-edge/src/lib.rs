@@ -3,6 +3,7 @@
 //! with database-backed synthesis; the server wiring here stays.
 
 pub mod acme;
+pub mod alert;
 pub mod carrier;
 pub mod certstore;
 pub mod front;

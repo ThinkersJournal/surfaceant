@@ -3,6 +3,7 @@
 use std::{process::ExitCode, time::Duration};
 
 use surfaceant_edge::{
+    alert::Stderr,
     front::{FrontConfig, serve},
     rate::Limit,
 };
@@ -26,6 +27,7 @@ fn config(args: &[String]) -> Option<FrontConfig> {
         handshake_timeout: Duration::from_secs(10),
         max_connections: 4096,
         max_per_source: 64,
+        alerts: std::sync::Arc::new(Stderr),
         rate: Some(Limit {
             burst: 50.0,
             per_sec: 10.0,
