@@ -2,11 +2,14 @@
 
 Versions are allocated by the portfolio PM at merge time; one version covers every crate in the workspace.
 
-## 0.1.8 - 2026-12-06 (allocated by pm-assist; not breaking)
+## Unreleased
 
 - edge: `surfaceant-front` is now an HTTP/1.1 proxy: per-source request limit (`429`), idle and request timeouts, and `/admin` refused unless `--allow-admin`. WebSocket upgrades pass through.
 - edge: `surfaceant-edge --acme-cert-group-read` stores the certificate and key file as 0640 (default stays 0600), for a front running as another user.
 - edge: alerts (failed renewal, unusable replaced certificate) go through an `AlertSink` interface; the only real sink writes the `ALERT` log line. **Breaking** for library callers of the unpublished edge crate: `certstore::store`, `certstore::renew_once` and `FrontConfig` take new arguments.
+
+## 0.1.8 - 2026-12-06 (allocated by pm-assist; not breaking)
+
 - edge: issue our apex and wildcard certificate by DNS-01 through our own DNS server (`surfaceant_edge::acme`), tested against Pebble only (DESIGN-VPS-EDGE slice 4, first part).
 - edge: renewal of that certificate (`surfaceant-edge --acme-directory`), and `surfaceant-front`, the TLS front before the relay. Local only.
 - edge: fix `_acme-challenge.<apex>` answering NXDOMAIN while a challenge was live.
