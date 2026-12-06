@@ -2,6 +2,12 @@
 
 Versions are allocated by the portfolio PM at merge time; one version covers every crate in the workspace.
 
+## 0.1.8 - 2026-12-06 (allocated by pm-assist; not breaking)
+
+- edge: issue our apex and wildcard certificate by DNS-01 through our own DNS server (`surfaceant_edge::acme`), tested against Pebble only (DESIGN-VPS-EDGE slice 4, first part).
+- edge: renewal of that certificate (`surfaceant-edge --acme-directory`), and `surfaceant-front`, the TLS front before the relay. Local only.
+- edge: fix `_acme-challenge.<apex>` answering NXDOMAIN while a challenge was live.
+
 ## 0.1.7 - 2026-12-05 (allocated by pm-assist; not breaking)
 
 - `surfaceant-relay` (new, unpublished): the relay as our own server, with the Worker's routes and limits on SQLite, `/admin/usage`, encrypted registry backups and restore (DESIGN-VPS-EDGE slice 3). Local and fixtures only; nothing is deployed.
