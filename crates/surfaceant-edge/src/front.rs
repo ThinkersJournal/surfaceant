@@ -1,6 +1,7 @@
 //! Slice 4: the TLS front (`docs/DESIGN-VPS-EDGE.md` 3.3, 3.6, 3.7 option B). It reads the
 //! ClientHello, terminates TLS with our certificate for the apex and one-label names, and
-//! copies bytes to the relay on loopback. Everything else is closed without a reply: not TLS,
+//! forwards HTTP/1.1 requests (and WebSocket upgrades) to the relay on loopback, with a
+//! per-source request limit, an idle limit and no `/admin` unless asked. Everything else is closed without a reply: not TLS,
 //! no SNI, another zone, or a deeper name (passthrough waits for the stream tunnel, slice 7).
 
 use std::{
@@ -11,8 +12,15 @@ use std::{
     time::{Duration, SystemTime},
 };
 
+use http_body_util::{Either, Empty};
+use hyper::{
+    Request, Response, StatusCode,
+    body::{Bytes, Incoming},
+    server::conn::http1 as server,
+    service::service_fn,
+};
+use hyper_util::rt::{TokioIo, TokioTimer};
 use tokio::{
-    io::AsyncWriteExt,
     net::{TcpListener, TcpStream},
     task::JoinHandle,
 };
@@ -47,6 +55,15 @@ pub struct FrontConfig {
     pub max_per_source: usize,
     /// New connections per source; `None` = unlimited.
     pub rate: Option<Limit>,
+    /// Requests per source across all its connections; over it gets 429. `None` = unlimited.
+    pub request_rate: Option<Limit>,
+    /// Longest wait for the next request's headers, on a new or a kept-alive connection.
+    pub idle_timeout: Duration,
+    /// Longest time to send a request and get the response headers back (a slow upload ends
+    /// here). An upgraded (WebSocket) connection has no time limit.
+    pub request_timeout: Duration,
+    /// Forward `/admin` paths. Off: they are answered 404 and never reach the relay.
+    pub allow_admin: bool,
     /// Told when a replaced certificate file is unusable.
     pub alerts: Alerts,
 }
@@ -184,6 +201,7 @@ pub async fn serve(cfg: FrontConfig) -> Result<(SocketAddr, JoinHandle<()>), Str
     let cfg = Arc::new(cfg);
     let open = Arc::new(Mutex::new(Open::default()));
     let limiter = cfg.rate.map(|l| RateLimiter::new(l, 100_000));
+    let requests = Arc::new(cfg.request_rate.map(|l| RateLimiter::new(l, 100_000)));
     let started = std::time::Instant::now();
     let task = tokio::spawn(async move {
         loop {
@@ -205,17 +223,92 @@ pub async fn serve(cfg: FrontConfig) -> Result<(SocketAddr, JoinHandle<()>), Str
             let Some(slot) = Slot::take(&open, src, &cfg) else {
                 continue;
             };
-            let (cfg, certs) = (cfg.clone(), certs.clone());
-            tokio::spawn(async move {
-                let _slot = slot;
-                connection(stream, &cfg, &certs).await;
-            });
+            let forward = Forward {
+                cfg: cfg.clone(),
+                requests: requests.clone(),
+                source: src,
+                started,
+                slot: Arc::new(slot),
+            };
+            let certs = certs.clone();
+            tokio::spawn(connection(stream, forward, certs));
         }
     });
     Ok((bound, task))
 }
 
-async fn connection(stream: TcpStream, cfg: &FrontConfig, certs: &Certs) {
+/// What every request on one connection needs.
+#[derive(Clone)]
+struct Forward {
+    cfg: Arc<FrontConfig>,
+    requests: Arc<Option<RateLimiter>>,
+    source: IpAddr,
+    started: std::time::Instant,
+    /// Held by the connection and by an upgraded stream, so both count against the caps.
+    slot: Arc<Slot>,
+}
+
+type Body = Either<Incoming, Empty<Bytes>>;
+
+fn refuse(status: StatusCode) -> Response<Body> {
+    let mut r = Response::new(Either::Right(Empty::new()));
+    *r.status_mut() = status;
+    r
+}
+
+/// The relay's admin routes, however many slashes lead the path.
+fn is_admin(path: &str) -> bool {
+    path.trim_start_matches('/').split('/').next() == Some("admin")
+}
+
+impl Forward {
+    async fn request(self, mut req: Request<Incoming>) -> Response<Body> {
+        if self
+            .requests
+            .as_ref()
+            .as_ref()
+            .is_some_and(|l| !l.allow(self.source, self.started.elapsed()))
+        {
+            return refuse(StatusCode::TOO_MANY_REQUESTS);
+        }
+        if !self.cfg.allow_admin && is_admin(req.uri().path()) {
+            return refuse(StatusCode::NOT_FOUND);
+        }
+        let client_upgrade = hyper::upgrade::on(&mut req);
+        let send = async {
+            let relay = TcpStream::connect(self.cfg.upstream).await.ok()?;
+            let (mut sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(relay))
+                .await
+                .ok()?;
+            tokio::spawn(conn.with_upgrades());
+            sender.send_request(req).await.ok()
+        };
+        let mut response = match tokio::time::timeout(self.cfg.request_timeout, send).await {
+            Ok(Some(r)) => r,
+            Ok(None) => {
+                eprintln!("surfaceant-front: relay request failed");
+                return refuse(StatusCode::BAD_GATEWAY);
+            }
+            Err(_) => return refuse(StatusCode::GATEWAY_TIMEOUT),
+        };
+        if response.status() == StatusCode::SWITCHING_PROTOCOLS {
+            let relay_upgrade = hyper::upgrade::on(&mut response);
+            let slot = self.slot.clone();
+            tokio::spawn(async move {
+                let _slot = slot;
+                if let (Ok(c), Ok(r)) = tokio::join!(client_upgrade, relay_upgrade) {
+                    let _ =
+                        tokio::io::copy_bidirectional(&mut TokioIo::new(c), &mut TokioIo::new(r))
+                            .await;
+                }
+            });
+        }
+        response.map(Either::Left)
+    }
+}
+
+async fn connection(stream: TcpStream, forward: Forward, certs: Arc<Certs>) {
+    let cfg = forward.cfg.clone();
     let handshake = async {
         // Anything that does not begin like a TLS handshake record gets no bytes at all.
         let mut first = [0u8; 1];
@@ -234,23 +327,25 @@ async fn connection(stream: TcpStream, cfg: &FrontConfig, certs: &Certs) {
         }
         start.into_stream(certs.get()).await.ok()
     };
-    let Ok(Some(mut tls)) = tokio::time::timeout(cfg.handshake_timeout, handshake).await else {
+    let Ok(Some(tls)) = tokio::time::timeout(cfg.handshake_timeout, handshake).await else {
         return;
     };
-    let mut relay = match TcpStream::connect(cfg.upstream).await {
-        Ok(r) => r,
-        Err(e) => {
-            eprintln!("surfaceant-front: relay unreachable: {e}");
-            let _ = tls.shutdown().await;
-            return;
-        }
-    };
-    let _ = tokio::io::copy_bidirectional(&mut tls, &mut relay).await;
+    let service = service_fn(move |req| {
+        let forward = forward.clone();
+        async move { Ok::<_, std::convert::Infallible>(forward.request(req).await) }
+    });
+    // An error here is the client's (bad request, timeout, reset): nothing to report.
+    let _ = server::Builder::new()
+        .timer(TokioTimer::new())
+        .header_read_timeout(cfg.idle_timeout)
+        .serve_connection(TokioIo::new(tls), service)
+        .with_upgrades()
+        .await;
 }
 
 #[cfg(test)]
 mod tests {
-    use super::ours;
+    use super::{is_admin, ours};
 
     #[test]
     fn only_the_apex_and_one_label_are_ours() {
@@ -265,6 +360,16 @@ mod tests {
             "other.example",
         ] {
             assert!(!ours(no, "zone.test"), "{no}");
+        }
+    }
+
+    #[test]
+    fn admin_paths_are_recognised() {
+        for yes in ["/admin", "/admin/usage", "//admin/x"] {
+            assert!(is_admin(yes), "{yes}");
+        }
+        for no in ["/", "/administrator", "/hooks/admin", "/connect"] {
+            assert!(!is_admin(no), "{no}");
         }
     }
 }

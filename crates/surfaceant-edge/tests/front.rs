@@ -5,6 +5,7 @@ use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
 use surfaceant_edge::{
     alert::{Recorded, Stderr},
     front::{FrontConfig, serve},
+    rate::Limit,
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -38,15 +39,36 @@ fn certificate(path: &PathBuf) -> CertificateDer<'static> {
     c.cert.der().clone()
 }
 
-/// A relay stand-in that echoes.
-async fn echo() -> SocketAddr {
+/// Reads up to the blank line that ends an HTTP head; empty if the peer closed first.
+async fn head<S: AsyncReadExt + Unpin>(s: &mut S) -> String {
+    let mut got = Vec::new();
+    let mut b = [0u8; 1];
+    while !got.ends_with(b"\r\n\r\n") {
+        match tokio::time::timeout(WAIT, s.read(&mut b)).await.unwrap() {
+            Ok(1) => got.push(b[0]),
+            _ => return String::new(),
+        }
+    }
+    String::from_utf8(got).unwrap()
+}
+
+/// A relay stand-in: `ok` for a request; for an upgrade, 101 and then an echo.
+async fn relay() -> SocketAddr {
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let a = l.local_addr().unwrap();
     tokio::spawn(async move {
         while let Ok((mut s, _)) = l.accept().await {
             tokio::spawn(async move {
-                let (mut r, mut w) = s.split();
-                let _ = tokio::io::copy(&mut r, &mut w).await;
+                let request = head(&mut s).await;
+                if request.contains("upgrade: websocket") {
+                    let r = "HTTP/1.1 101 Switching Protocols\r\nconnection: upgrade\r\nupgrade: websocket\r\n\r\n";
+                    s.write_all(r.as_bytes()).await.unwrap();
+                    let (mut r, mut w) = s.split();
+                    let _ = tokio::io::copy(&mut r, &mut w).await;
+                } else {
+                    let r = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok";
+                    let _ = s.write_all(r.as_bytes()).await;
+                }
             });
         }
     });
@@ -67,6 +89,10 @@ fn config(name: &str, upstream: SocketAddr) -> (FrontConfig, CertificateDer<'sta
         max_connections: 64,
         max_per_source: 32,
         rate: None,
+        request_rate: None,
+        idle_timeout: Duration::from_secs(5),
+        request_timeout: Duration::from_secs(5),
+        allow_admin: false,
         alerts: Arc::new(Stderr),
     };
     (cfg, der)
@@ -91,14 +117,22 @@ async fn tls(
         .expect("handshake settles")
 }
 
-async fn echoes(s: &mut TlsStream<TcpStream>) {
-    s.write_all(b"ping").await.unwrap();
-    let mut b = [0u8; 4];
-    tokio::time::timeout(WAIT, s.read_exact(&mut b))
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(&b, b"ping");
+/// One request on an open connection; the status code.
+async fn get(s: &mut TlsStream<TcpStream>, path: &str) -> u16 {
+    let r = format!("GET {path} HTTP/1.1\r\nhost: zone.test\r\n\r\n");
+    s.write_all(r.as_bytes()).await.unwrap();
+    let h = head(s).await;
+    let status = h.split(' ').nth(1).expect("a response").parse().unwrap();
+    if h.contains("content-length: 2") {
+        let mut b = [0u8; 2];
+        s.read_exact(&mut b).await.unwrap();
+        assert_eq!(&b, b"ok");
+    }
+    status
+}
+
+async fn works(s: &mut TlsStream<TcpStream>) {
+    assert_eq!(get(s, "/hooks/x").await, 200);
 }
 
 /// Everything the front sends before closing.
@@ -117,10 +151,10 @@ async fn reply_to(addr: SocketAddr, bytes: &[u8]) -> Vec<u8> {
 
 #[tokio::test]
 async fn forwards_our_names_and_refuses_every_other() {
-    let (cfg, trust) = config("names", echo().await);
+    let (cfg, trust) = config("names", relay().await);
     let (addr, _task) = serve(cfg).await.unwrap();
     for sni in ["zone.test", "hooks.zone.test"] {
-        echoes(&mut tls(addr, &trust, sni).await.unwrap()).await;
+        works(&mut tls(addr, &trust, sni).await.unwrap()).await;
     }
     // The certificate covers other.example, so only the front's own check can refuse it.
     for sni in ["other.example", "mail.alice.zone.test"] {
@@ -130,7 +164,7 @@ async fn forwards_our_names_and_refuses_every_other() {
 
 #[tokio::test]
 async fn plain_http_and_silence_get_no_bytes() {
-    let (cfg, _) = config("plain", echo().await);
+    let (cfg, _) = config("plain", relay().await);
     let (addr, _task) = serve(cfg).await.unwrap();
     assert!(
         reply_to(addr, b"GET / HTTP/1.1\r\nHost: zone.test\r\n\r\n")
@@ -142,17 +176,17 @@ async fn plain_http_and_silence_get_no_bytes() {
 
 #[tokio::test]
 async fn one_source_cannot_hold_more_than_its_share() {
-    let (mut cfg, trust) = config("cap", echo().await);
+    let (mut cfg, trust) = config("cap", relay().await);
     cfg.max_per_source = 1;
     let (addr, _task) = serve(cfg).await.unwrap();
     let mut first = tls(addr, &trust, "zone.test").await.unwrap();
-    echoes(&mut first).await;
+    works(&mut first).await;
     assert!(tls(addr, &trust, "zone.test").await.is_err());
     drop(first);
     // The slot comes back.
     for _ in 0..100 {
         if let Ok(mut s) = tls(addr, &trust, "zone.test").await {
-            echoes(&mut s).await;
+            works(&mut s).await;
             return;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -162,7 +196,7 @@ async fn one_source_cannot_hold_more_than_its_share() {
 
 #[tokio::test]
 async fn a_replaced_certificate_is_picked_up_and_a_broken_one_is_not() {
-    let (mut cfg, old) = config("reload", echo().await);
+    let (mut cfg, old) = config("reload", relay().await);
     let sink = Arc::new(Recorded::default());
     cfg.alerts = sink.clone();
     let path = cfg.cert.clone();
@@ -170,13 +204,13 @@ async fn a_replaced_certificate_is_picked_up_and_a_broken_one_is_not() {
     // File times are coarse on some systems.
     tokio::time::sleep(Duration::from_millis(1100)).await;
     let new = certificate(&path);
-    echoes(&mut tls(addr, &new, "zone.test").await.unwrap()).await;
+    works(&mut tls(addr, &new, "zone.test").await.unwrap()).await;
     assert!(tls(addr, &old, "zone.test").await.is_err());
     assert!(sink.taken().is_empty(), "a good replacement is silent");
     tokio::time::sleep(Duration::from_millis(1100)).await;
     std::fs::write(&path, "garbage").unwrap();
-    echoes(&mut tls(addr, &new, "zone.test").await.unwrap()).await;
-    echoes(&mut tls(addr, &new, "zone.test").await.unwrap()).await;
+    works(&mut tls(addr, &new, "zone.test").await.unwrap()).await;
+    works(&mut tls(addr, &new, "zone.test").await.unwrap()).await;
     let raised = sink.taken();
     assert_eq!(raised.len(), 1, "once per bad file, not per connection");
     assert_eq!(raised[0].0, "surfaceant-front");
@@ -187,4 +221,62 @@ async fn a_replaced_certificate_is_picked_up_and_a_broken_one_is_not() {
 async fn a_non_loopback_upstream_is_refused() {
     let (cfg, _) = config("upstream", "192.0.2.1:80".parse().unwrap());
     assert!(serve(cfg).await.err().unwrap().contains("loopback"));
+}
+
+#[tokio::test]
+async fn one_source_gets_429_over_its_request_limit_even_on_new_connections() {
+    let (mut cfg, trust) = config("requests", relay().await);
+    cfg.request_rate = Some(Limit {
+        burst: 2.0,
+        per_sec: 0.001,
+    });
+    let (addr, _task) = serve(cfg).await.unwrap();
+    let mut s = tls(addr, &trust, "zone.test").await.unwrap();
+    assert_eq!(get(&mut s, "/hooks/x").await, 200);
+    assert_eq!(get(&mut s, "/hooks/x").await, 200);
+    assert_eq!(get(&mut s, "/hooks/x").await, 429);
+    let mut other = tls(addr, &trust, "zone.test").await.unwrap();
+    assert_eq!(get(&mut other, "/hooks/x").await, 429);
+}
+
+#[tokio::test]
+async fn admin_is_not_forwarded_unless_allowed() {
+    for (allow, want) in [(false, 404), (true, 200)] {
+        let (mut cfg, trust) = config(&format!("admin-{allow}"), relay().await);
+        cfg.allow_admin = allow;
+        let (addr, _task) = serve(cfg).await.unwrap();
+        let mut s = tls(addr, &trust, "zone.test").await.unwrap();
+        assert_eq!(get(&mut s, "/admin/usage").await, want);
+        // On the same connection, a later request is judged on its own.
+        assert_eq!(get(&mut s, "/hooks/x").await, 200);
+    }
+}
+
+#[tokio::test]
+async fn an_idle_connection_is_closed_but_an_upgraded_one_is_not() {
+    let (mut cfg, trust) = config("idle", relay().await);
+    cfg.idle_timeout = Duration::from_millis(500);
+    let (addr, _task) = serve(cfg).await.unwrap();
+
+    let mut quiet = tls(addr, &trust, "zone.test").await.unwrap();
+    works(&mut quiet).await;
+    let mut rest = Vec::new();
+    // A close without close_notify is also "closed".
+    let _ = tokio::time::timeout(WAIT, quiet.read_to_end(&mut rest))
+        .await
+        .expect("the idle connection is closed");
+
+    let mut ws = tls(addr, &trust, "zone.test").await.unwrap();
+    ws.write_all(b"GET /connect HTTP/1.1\r\nhost: zone.test\r\nconnection: upgrade\r\nupgrade: websocket\r\n\r\n")
+        .await
+        .unwrap();
+    assert!(head(&mut ws).await.starts_with("HTTP/1.1 101"));
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    ws.write_all(b"ping").await.unwrap();
+    let mut b = [0u8; 4];
+    tokio::time::timeout(WAIT, ws.read_exact(&mut b))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(&b, b"ping");
 }

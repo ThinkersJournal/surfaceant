@@ -1,4 +1,4 @@
-//! `surfaceant-front --apex <zone> --cert <key+chain.pem> [--bind <addr:port>] [--upstream <loopback addr:port>]`
+//! `surfaceant-front --apex <zone> --cert <key+chain.pem> [--bind <addr:port>] [--upstream <loopback addr:port>] [--allow-admin]`
 
 use std::{process::ExitCode, time::Duration};
 
@@ -8,7 +8,7 @@ use surfaceant_edge::{
     rate::Limit,
 };
 
-const USAGE: &str = "usage: surfaceant-front --apex <zone> --cert <key+chain.pem> [--bind <addr:port>] [--upstream <loopback addr:port>]";
+const USAGE: &str = "usage: surfaceant-front --apex <zone> --cert <key+chain.pem> [--bind <addr:port>] [--upstream <loopback addr:port>] [--allow-admin]";
 
 fn config(args: &[String]) -> Option<FrontConfig> {
     let arg = |n: &str| {
@@ -32,6 +32,13 @@ fn config(args: &[String]) -> Option<FrontConfig> {
             burst: 50.0,
             per_sec: 10.0,
         }),
+        request_rate: Some(Limit {
+            burst: 100.0,
+            per_sec: 20.0,
+        }),
+        idle_timeout: Duration::from_secs(60),
+        request_timeout: Duration::from_secs(60),
+        allow_admin: args.iter().any(|a| a == "--allow-admin"),
     })
 }
 
