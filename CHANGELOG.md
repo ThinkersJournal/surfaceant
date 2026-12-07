@@ -2,7 +2,7 @@
 
 Versions are allocated by the portfolio PM at merge time; one version covers every crate in the workspace.
 
-## Unreleased
+## 0.3.0 - 2026-12-07 (allocated by pm-assist; **Breaking** for the unpublished edge crate only)
 
 - edge: `surfaceant-front` ends a connection whose client takes no byte for 60 s, and an upgraded (WebSocket) connection with no traffic for 120 s. **Breaking** for library callers of the unpublished edge crate: `FrontConfig` has two new fields.
 - relay: tested behind the front over TLS (throwaway certificate).

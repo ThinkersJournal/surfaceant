@@ -2622,11 +2622,11 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "surfaceant"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "surfaceant-client"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "futures-util",
  "hmac",
@@ -2642,7 +2642,7 @@ dependencies = [
 
 [[package]]
 name = "surfaceant-edge"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "ed25519-dalek",
@@ -2662,7 +2662,7 @@ dependencies = [
 
 [[package]]
 name = "surfaceant-logic"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hmac",
  "sha2",
@@ -2671,7 +2671,7 @@ dependencies = [
 
 [[package]]
 name = "surfaceant-proto"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "serde",
@@ -2680,7 +2680,7 @@ dependencies = [
 
 [[package]]
 name = "surfaceant-relay"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "age",
  "axum",
@@ -2701,7 +2701,7 @@ dependencies = [
 
 [[package]]
 name = "surfaceant-worker"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "futures-util",
  "getrandom 0.4.3",
