@@ -38,6 +38,8 @@ fn config(args: &[String]) -> Option<FrontConfig> {
         }),
         idle_timeout: Duration::from_secs(60),
         request_timeout: Duration::from_secs(60),
+        write_stall_timeout: Duration::from_secs(60),
+        upgraded_idle_timeout: Duration::from_secs(120),
         allow_admin: args.iter().any(|a| a == "--allow-admin"),
     })
 }

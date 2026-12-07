@@ -22,6 +22,7 @@ use tokio_rustls::{
 };
 
 const WAIT: Duration = Duration::from_secs(10);
+const BIG: usize = 64 * 1024 * 1024;
 
 /// Writes key + chain for the zone to `path` and returns the certificate to trust.
 fn certificate(path: &PathBuf) -> CertificateDer<'static> {
@@ -65,6 +66,11 @@ async fn relay() -> SocketAddr {
                     s.write_all(r.as_bytes()).await.unwrap();
                     let (mut r, mut w) = s.split();
                     let _ = tokio::io::copy(&mut r, &mut w).await;
+                } else if request.starts_with("GET /big") {
+                    // More than any socket buffer holds.
+                    let r = format!("HTTP/1.1 200 OK\r\ncontent-length: {BIG}\r\n\r\n");
+                    let _ = s.write_all(r.as_bytes()).await;
+                    let _ = s.write_all(&vec![0u8; BIG]).await;
                 } else {
                     let r = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok";
                     let _ = s.write_all(r.as_bytes()).await;
@@ -92,6 +98,8 @@ fn config(name: &str, upstream: SocketAddr) -> (FrontConfig, CertificateDer<'sta
         request_rate: None,
         idle_timeout: Duration::from_secs(5),
         request_timeout: Duration::from_secs(5),
+        write_stall_timeout: Duration::from_secs(5),
+        upgraded_idle_timeout: Duration::from_secs(5),
         allow_admin: false,
         alerts: Arc::new(Stderr),
     };
@@ -253,7 +261,7 @@ async fn admin_is_not_forwarded_unless_allowed() {
 }
 
 #[tokio::test]
-async fn an_idle_connection_is_closed_but_an_upgraded_one_is_not() {
+async fn the_request_idle_limit_does_not_apply_to_an_upgraded_connection() {
     let (mut cfg, trust) = config("idle", relay().await);
     cfg.idle_timeout = Duration::from_millis(500);
     let (addr, _task) = serve(cfg).await.unwrap();
@@ -279,4 +287,58 @@ async fn an_idle_connection_is_closed_but_an_upgraded_one_is_not() {
         .unwrap()
         .unwrap();
     assert_eq!(&b, b"ping");
+}
+
+/// Waits until the only slot of this source can be taken again.
+async fn slot_frees(addr: SocketAddr, trust: &CertificateDer<'static>) {
+    for _ in 0..100 {
+        if let Ok(mut s) = tls(addr, trust, "zone.test").await {
+            works(&mut s).await;
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("slot never freed");
+}
+
+#[tokio::test]
+async fn a_client_that_stops_reading_loses_its_connection() {
+    let (mut cfg, trust) = config("stall", relay().await);
+    cfg.max_per_source = 1;
+    cfg.write_stall_timeout = Duration::from_millis(500);
+    let (addr, _task) = serve(cfg).await.unwrap();
+    let mut s = tls(addr, &trust, "zone.test").await.unwrap();
+    s.write_all(b"GET /big HTTP/1.1\r\nhost: zone.test\r\n\r\n")
+        .await
+        .unwrap();
+    // Held open and never read.
+    slot_frees(addr, &trust).await;
+    drop(s);
+}
+
+#[tokio::test]
+async fn a_silent_upgraded_connection_is_closed_and_a_chatty_one_is_kept() {
+    let (mut cfg, trust) = config("ws-idle", relay().await);
+    cfg.upgraded_idle_timeout = Duration::from_millis(1000);
+    let (addr, _task) = serve(cfg).await.unwrap();
+    let mut ws = tls(addr, &trust, "zone.test").await.unwrap();
+    ws.write_all(b"GET /connect HTTP/1.1\r\nhost: zone.test\r\nconnection: upgrade\r\nupgrade: websocket\r\n\r\n")
+        .await
+        .unwrap();
+    assert!(head(&mut ws).await.starts_with("HTTP/1.1 101"));
+    // Twice the limit in total, never that long without bytes.
+    for _ in 0..8 {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        ws.write_all(b"ping").await.unwrap();
+        let mut b = [0u8; 4];
+        tokio::time::timeout(WAIT, ws.read_exact(&mut b))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(&b, b"ping");
+    }
+    let mut rest = Vec::new();
+    let _ = tokio::time::timeout(WAIT, ws.read_to_end(&mut rest))
+        .await
+        .expect("the silent upgraded connection is closed");
 }
