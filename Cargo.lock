@@ -2638,6 +2638,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite 0.30.0",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]

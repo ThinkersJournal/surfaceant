@@ -3,11 +3,14 @@
 #![doc = include_str!("../README.md")]
 
 use std::collections::{HashSet, VecDeque};
+use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
+use rustls::pki_types::{CertificateDer, pem::PemObject};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tokio_tungstenite::Connector;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
@@ -41,6 +44,33 @@ impl std::fmt::Debug for Config {
             .field("token", &"<redacted>")
             .field("target", &self.target)
             .finish()
+    }
+}
+
+/// Certificate authorities to trust for `wss://` **in addition to** the public ones, for a relay whose certificate
+/// comes from your own CA. Opt-in, through [`run_with_roots`]; [`run`] trusts the public roots only. The server
+/// certificate and its host name are verified either way: there is no way to turn that off.
+#[derive(Clone, Debug)]
+pub struct ExtraRoots(Arc<rustls::ClientConfig>);
+
+impl ExtraRoots {
+    /// Every `CERTIFICATE` block in `pem`. An error if there is none or one of them is not a usable root.
+    pub fn from_pem(pem: &[u8]) -> Result<Self, Error> {
+        ensure_tls_provider();
+        let mut roots = rustls::RootCertStore {
+            roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+        };
+        let public = roots.len();
+        for cert in CertificateDer::pem_slice_iter(pem) {
+            roots.add(cert?)?;
+        }
+        if roots.len() == public {
+            return Err("no certificate found in the PEM".into());
+        }
+        let tls = rustls::ClientConfig::builder()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        Ok(Self(Arc::new(tls)))
     }
 }
 
@@ -239,7 +269,22 @@ pub async fn session(
     last_acked: &mut i64,
     on_event: &(dyn Fn(&Event, Option<u16>) + Sync),
 ) -> SessionEnd {
-    match session_inner(cfg, seen, last_acked, on_event).await {
+    ended(session_inner(cfg, None, seen, last_acked, on_event).await)
+}
+
+/// [`session`], also trusting `roots`.
+pub async fn session_with_roots(
+    cfg: &Config,
+    roots: &ExtraRoots,
+    seen: &mut Dedup,
+    last_acked: &mut i64,
+    on_event: &(dyn Fn(&Event, Option<u16>) + Sync),
+) -> SessionEnd {
+    ended(session_inner(cfg, Some(roots), seen, last_acked, on_event).await)
+}
+
+fn ended(result: Result<String, Error>) -> SessionEnd {
+    match result {
         Ok(stop) => SessionEnd::Stop(stop),
         Err(e) => SessionEnd::Retry(e),
     }
@@ -283,6 +328,7 @@ fn ensure_tls_provider() {
 
 async fn session_inner(
     cfg: &Config,
+    roots: Option<&ExtraRoots>,
     seen: &mut Dedup,
     last_acked: &mut i64,
     on_event: &(dyn Fn(&Event, Option<u16>) + Sync),
@@ -302,7 +348,9 @@ async fn session_inner(
         };
         tokio_tungstenite::client_async_tls(req, stream).await?
     } else {
-        tokio_tungstenite::connect_async(req).await? // wss:// validates the server certificate
+        // wss:// validates the server certificate; `None` means the public roots.
+        let tls = roots.map(|r| Connector::Rustls(r.0.clone()));
+        tokio_tungstenite::connect_async_tls_with_config(req, None, false, tls).await?
     };
     let (mut tx, mut rx) = ws.split();
     let hello = Frame::Hello {
@@ -344,11 +392,29 @@ async fn session_inner(
 
 /// Run until the relay says stop. Reconnects with backoff.
 pub async fn run(cfg: Config, on_event: impl Fn(&Event, Option<u16>) + Sync) -> String {
+    run_inner(cfg, None, on_event).await
+}
+
+/// [`run`], also trusting `roots` (a relay behind your own CA).
+pub async fn run_with_roots(
+    cfg: Config,
+    roots: ExtraRoots,
+    on_event: impl Fn(&Event, Option<u16>) + Sync,
+) -> String {
+    run_inner(cfg, Some(roots), on_event).await
+}
+
+async fn run_inner(
+    cfg: Config,
+    roots: Option<ExtraRoots>,
+    on_event: impl Fn(&Event, Option<u16>) + Sync,
+) -> String {
     let mut seen = Dedup::new(1024);
     let mut last_acked = 0;
     let mut backoff = Backoff::default();
     loop {
-        match session(&cfg, &mut seen, &mut last_acked, &on_event).await {
+        let result = session_inner(&cfg, roots.as_ref(), &mut seen, &mut last_acked, &on_event);
+        match ended(result.await) {
             SessionEnd::Stop(why) => return why,
             SessionEnd::Retry(_) => tokio::time::sleep(backoff.next_delay()).await,
         }
