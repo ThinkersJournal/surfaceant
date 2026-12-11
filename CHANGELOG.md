@@ -2,6 +2,10 @@
 
 Versions are allocated by the portfolio PM at merge time; one version covers every crate in the workspace.
 
+## 0.3.2 - 2026-12-11 (allocated by pm-assist; not breaking)
+
+- `surfaceant-client`: opt-in extra trusted roots for a relay with a certificate from your own CA (`ExtraRoots::from_pem`, `run_with_roots`, `session_with_roots`). `run` still trusts the public roots only, and verification cannot be turned off.
+
 ## 0.3.1 - 2026-12-10 (allocated by pm-assist; not breaking)
 
 - `Cargo.lock`: `p521` 0.14.1 (RUSTSEC-2026-0662, reached through `hpke`), `serde` 1.0.230 (1.0.229 is yanked), `serde_json` 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650).

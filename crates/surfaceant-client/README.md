@@ -58,6 +58,21 @@ an event is acknowledged once your program has answered with any HTTP status; if
 event after the next connect. A repeated delivery id is dropped. If the relay or token is wrong, `run` returns or retries
 with the relay's reason; a `ws://` relay that is not on loopback stops with a message that says to use `wss://`.
 
+### A relay with a certificate from your own CA
+
+`run` trusts the public certificate authorities only. To also trust your own, pass its certificate to `run_with_roots`
+instead; the server certificate and host name are still verified.
+
+```rust,no_run
+# use surfaceant_client::{Config, Error, ExtraRoots, run_with_roots};
+# async fn demo(cfg: Config) -> Result<(), Error> {
+let roots = ExtraRoots::from_pem(&std::fs::read("my-ca.pem")?)?;
+let why = run_with_roots(cfg, roots, |event, status| println!("event {} -> {status:?}", event.seq)).await;
+# eprintln!("stopped: {why}");
+# Ok(())
+# }
+```
+
 ## Status
 
 Pre-1.0: a breaking change raises the second number. The relay is a Cloudflare Worker in the same repository; there is no

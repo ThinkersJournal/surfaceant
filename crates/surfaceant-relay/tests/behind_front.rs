@@ -7,6 +7,7 @@ use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
+use surfaceant_client::{Dedup, ExtraRoots, SessionEnd, session, session_with_roots};
 use surfaceant_edge::{
     alert::Stderr,
     front::{FrontConfig, serve as front},
@@ -165,6 +166,153 @@ async fn a_webhook_crosses_the_front_to_the_relay_and_back_down_the_websocket() 
         .await
         .unwrap();
     assert_eq!(next!(), json!({"type": "pong"}));
+
+    relay.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The Rust client through the front, trusting the front's certificate by [`ExtraRoots`]. The controls: the public
+/// roots alone and someone else's root both fail the handshake, and so does the right root under a name the
+/// certificate does not carry.
+#[tokio::test]
+async fn the_rust_client_crosses_the_front_only_when_told_to_trust_its_root() {
+    let dir = std::env::temp_dir().join(format!("sa-client-front-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let relay = serve(Config {
+        bind: "127.0.0.1:0".parse().unwrap(),
+        registry: dir.join("registry.db"),
+        buffer: dir.join("buffer.db"),
+        channel_key: "test-channel-key".into(),
+        admin_secret: "test-admin-secret".into(),
+        limits: Limits::default(),
+    })
+    .await
+    .unwrap();
+
+    // `localhost` is the zone, so the client reaches the front without any DNS of ours.
+    let c = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+    let cert = dir.join("localhost.pem");
+    std::fs::write(
+        &cert,
+        format!("{}\n{}", c.signing_key.serialize_pem(), c.cert.pem()),
+    )
+    .unwrap();
+    let (front_addr, _front) = front(FrontConfig {
+        bind: "127.0.0.1:0".parse().unwrap(),
+        apex: "localhost".into(),
+        cert,
+        upstream: relay.addr,
+        handshake_timeout: WAIT,
+        max_connections: 16,
+        max_per_source: 16,
+        rate: None,
+        request_rate: None,
+        idle_timeout: WAIT,
+        request_timeout: WAIT,
+        write_stall_timeout: WAIT,
+        upgraded_idle_timeout: WAIT,
+        allow_admin: true,
+        alerts: Arc::new(Stderr),
+    })
+    .await
+    .unwrap();
+
+    let mut admin = TcpStream::connect(relay.addr).await.unwrap();
+    admin
+        .write_all(b"POST /admin/channels HTTP/1.1\r\nhost: x\r\nconnection: close\r\ncontent-length: 0\r\nauthorization: Bearer test-admin-secret\r\n\r\n")
+        .await
+        .unwrap();
+    let mut out = String::new();
+    admin.read_to_string(&mut out).await.unwrap();
+    let made: Value = serde_json::from_str(out.split_once("\r\n\r\n").unwrap().1).unwrap();
+
+    let cfg = surfaceant_client::Config {
+        relay: format!("wss://localhost:{}", front_addr.port()),
+        channel_id: made["channel_id"].as_str().unwrap().into(),
+        token: made["token"].as_str().unwrap().into(),
+        target: "http://127.0.0.1:1".into(),
+    };
+    let mut seen = Dedup::new(8);
+    let mut last = 0;
+
+    let refused = |end: SessionEnd| match end {
+        SessionEnd::Retry(e) => e.to_string(),
+        SessionEnd::Stop(why) => panic!("expected a failed handshake, got stop: {why}"),
+    };
+    let end = tokio::time::timeout(WAIT, session(&cfg, &mut seen, &mut last, &|_, _| {}))
+        .await
+        .expect("session returns");
+    let why = refused(end);
+    assert!(why.contains("UnknownIssuer"), "public roots only: {why}");
+
+    let other = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+    let wrong = ExtraRoots::from_pem(other.cert.pem().as_bytes()).unwrap();
+    let end = tokio::time::timeout(
+        WAIT,
+        session_with_roots(&cfg, &wrong, &mut seen, &mut last, &|_, _| {}),
+    )
+    .await
+    .expect("session returns");
+    // Same name and subject, another key: the signature does not check out.
+    let why = refused(end);
+    assert!(why.contains("certificate"), "someone else's root: {why}");
+
+    let right = ExtraRoots::from_pem(c.cert.pem().as_bytes()).unwrap();
+    let by_ip = surfaceant_client::Config {
+        relay: format!("wss://127.0.0.1:{}", front_addr.port()),
+        ..cfg.clone()
+    };
+    let end = tokio::time::timeout(
+        WAIT,
+        session_with_roots(&by_ip, &right, &mut seen, &mut last, &|_, _| {}),
+    )
+    .await
+    .expect("session returns");
+    refused(end);
+
+    let program = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let cfg = surfaceant_client::Config {
+        target: format!("http://{}", program.local_addr().unwrap()),
+        ..cfg
+    };
+    // With the right root the webhook arrives. The local program is down, so the session ends on delivery:
+    // that error is proof the event crossed the front.
+    let posted = async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let mut s = TcpStream::connect(relay.addr).await.unwrap();
+        let request = format!(
+            "POST /hooks/{} HTTP/1.1\r\nhost: x\r\nconnection: close\r\ncontent-length: 7\r\n\r\npayload",
+            cfg.channel_id
+        );
+        s.write_all(request.as_bytes()).await.unwrap();
+        let mut out = String::new();
+        s.read_to_string(&mut out).await.unwrap();
+        assert!(out.starts_with("HTTP/1.1 202"), "{out}");
+    };
+    let received = async {
+        let (mut s, _) = program.accept().await.unwrap();
+        let mut got = Vec::new();
+        let mut chunk = [0u8; 1024];
+        while !got.ends_with(b"payload") {
+            let n = s.read(&mut chunk).await.unwrap();
+            assert!(n > 0, "closed before the body");
+            got.extend_from_slice(&chunk[..n]);
+        }
+        s.write_all(b"HTTP/1.1 204 No Content\r\n\r\n")
+            .await
+            .unwrap();
+    };
+    tokio::time::timeout(WAIT, async {
+        tokio::select! {
+            end = session_with_roots(&cfg, &right, &mut seen, &mut last, &|_, _| {}) => {
+                panic!("session ended early: {end:?}")
+            }
+            _ = async { tokio::join!(posted, received) } => {}
+        }
+    })
+    .await
+    .expect("the webhook arrives");
 
     relay.stop();
     let _ = std::fs::remove_dir_all(&dir);
