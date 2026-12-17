@@ -2,6 +2,10 @@
 
 Versions are allocated by the portfolio PM at merge time; one version covers every crate in the workspace.
 
+## 0.3.3 - 2026-12-17 (allocated by pm-assist; CI only; not breaking)
+
+- CI: the `deny` job's cargo-deny action is repinned to the composite action's fixed defaults (`--all-features`, the Docker action's argument order).
+
 ## 0.3.2 - 2026-12-11 (allocated by pm-assist; not breaking)
 
 - `surfaceant-client`: opt-in extra trusted roots for a relay with a certificate from your own CA (`ExtraRoots::from_pem`, `run_with_roots`, `session_with_roots`). `run` still trusts the public roots only, and verification cannot be turned off.
