@@ -2,6 +2,10 @@
 
 Versions are allocated by the portfolio PM at merge time; one version covers every crate in the workspace.
 
+## Unreleased (number allocated at gate)
+
+- Dependencies on their latest releases: `rusqlite` 0.44.0 (edge and relay), `rustls` 0.23.49, `tokio` 1.55.0 and the rest of `Cargo.lock`; declared minimums raised to match. The Worker test packages (`wrangler`, `vitest`, `typescript`, Cloudflare types and plugin) and the CI actions `checkout` 7.0.1 and `setup-node` 7.2.0. Minimum Rust is unchanged (1.89).
+
 ## 0.3.3 - 2026-12-17 (allocated by pm-assist; CI only; not breaking)
 
 - CI: the `deny` job's cargo-deny action is repinned to the composite action's fixed defaults (`--all-features`, the Docker action's argument order).

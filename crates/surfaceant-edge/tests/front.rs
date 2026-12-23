@@ -106,6 +106,7 @@ fn config(name: &str, upstream: SocketAddr) -> (FrontConfig, CertificateDer<'sta
     (cfg, der)
 }
 
+#[allow(deprecated)] // `ring` provider: see `ensure_tls_provider` in surfaceant-client
 async fn tls(
     addr: SocketAddr,
     trust: &CertificateDer<'static>,
