@@ -92,7 +92,7 @@ async fn main() -> Result<(), Error> {
 
 More corners, each read from the client's code:
 
-- An event the relay sends again because your program could not be reached the first time reaches the callback like any other, with `Some(status)`; only an event that already got through once (same delivery id) arrives as `None`. The status is whatever HTTP status your program answered, 4xx and 5xx included. The callback runs after delivery and before the acknowledgement is sent.
+- An event the relay sends again because your program could not be reached the first time reaches the callback like any other, with `Some(status)`; only an event that already got through once (same delivery id) arrives as `None`. The status is whatever HTTP status your program answered; the tests cover a 503. The callback runs after delivery and before the acknowledgement is sent.
 - "The relay tells it to stop" means an error frame, and the `String` is the relay's `code: message` (the demo above stops with `done: demo finished`). That holds for `run` and `run_with_roots` alike. A channel already disabled when you connect is refused with 410 before any frame and is retried silently, so only a channel disabled while you are connected ends `run`.
 - A program that cannot be reached gives no acknowledgement, so until the client has acknowledged its first event the pause keeps growing as above.
 - `ExtraRoots::from_pem` reads every `CERTIFICATE` block and skips the other blocks; it is an error if there is none or one is not a usable root.
