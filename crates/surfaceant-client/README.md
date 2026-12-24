@@ -57,6 +57,39 @@ You need a relay, a channel id and a token: the channel id and token come from w
 an event is acknowledged once your program has answered with any HTTP status; if it cannot be reached the relay replays the
 event after the next connect. A delivery id the client has already handed over is not sent to your program again; the callback still runs for it, with status `None`. A connect the relay refuses (a wrong token is refused with HTTP 401, a disabled channel with 410) is retried like an unreachable relay, so a wrong token looks the same as a relay that is down; if the relay accepts the connection and then sends an error frame (for example, the channel was disabled), `run` returns its reason; a `ws://` relay that is not on loopback stops with a message that says to use `wss://`.
 
+### Types and setup
+
+Everything the examples above rely on, as a program that compiles (`cargo test --doc` builds it):
+
+```rust,no_run
+use std::sync::atomic::{AtomicU64, Ordering};
+use surfaceant_client::{Config, Error, ExtraRoots, run_with_roots};
+
+#[tokio::main]
+async fn main() -> Result<(), Error> {
+    let cfg = Config {
+        relay: "wss://relay.example".into(),
+        channel_id: std::env::var("MY_CHANNEL_ID")?, // the crate reads no environment variable itself; the names are yours
+        token: std::env::var("MY_TOKEN")?,
+        target: "http://127.0.0.1:9000".into(),
+    };
+    let roots = ExtraRoots::from_pem(&std::fs::read("my-ca.pem")?)?; // relative to the working directory
+    let seen = AtomicU64::new(0); // the callback is a shared `Fn`: keep state in atomics or a `Mutex`
+    let why: String = run_with_roots(cfg, roots, |event, status| {
+        let n = seen.fetch_add(1, Ordering::Relaxed) + 1;
+        println!("#{n} seq {} id {} -> {status:?}", event.seq, event.delivery_id);
+    })
+    .await;
+    eprintln!("stopped: {why}");
+    Ok(())
+}
+```
+
+- `Config` has exactly the four public `String` fields shown, no others and no `Default`; it is `Clone`, and its `Debug` hides the token. `relay` is a bare `wss://host` (a `ws://` loopback relay may carry a port, such as `ws://127.0.0.1:8787`).
+- The callback is `impl Fn(&Event, Option<u16>) + Sync`: an ordinary synchronous closure called once per event, with the `Event` borrowed. `Event` has `seq: i64`, `delivery_id`, `received_at`, `method`, `path_suffix`, `query` (all `String`), `headers: Vec<(String, String)>` and `body_b64: String`. For slow work, hand the event to a channel and return.
+- `run` and `run_with_roots` return a `String`. `Error` is `Box<dyn std::error::Error + Send + Sync>`, so `?` converts I/O errors and `main` can return `Result<(), Error>`. `ExtraRoots::from_pem` takes `&[u8]` and returns `Result<ExtraRoots, Error>`.
+- tokio: `rt-multi-thread` and `macros` are for your own `#[tokio::main]`; any tokio 1.x works. `ExtraRoots` and `run_with_roots` exist with either TLS provider.
+
 ### A relay with a certificate from your own CA
 
 `run` trusts the public certificate authorities only (the Mozilla root set bundled in the crate through `webpki-roots`, not your operating system's store). To also trust your own, pass its certificate to `run_with_roots`
