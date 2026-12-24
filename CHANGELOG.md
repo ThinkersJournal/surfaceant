@@ -4,7 +4,7 @@ Versions are allocated by the portfolio PM at merge time; one version covers eve
 
 ## 0.3.4 - 2026-12-24 (allocated by pm-assist; dependency updates, not breaking)
 
-- `surfaceant-client`: fix: the status line of your program's answer is now read as soon as it arrives; before, a program that answered and kept the connection open stalled the client for up to 30 s (it noticed the end of the line only on the next read).
+- `surfaceant-client`: `deliver` now returns as soon as the status line is complete, without waiting for the connection to close.
 - `surfaceant-client`: new non-default `aws-lc-rs` feature selects the `aws-lc-rs` TLS provider (post-quantum `X25519MLKEM768`, needs a C toolchain) instead of `ring`, which stays the default. Additive, not breaking.
 - Dependencies on their latest releases: `rusqlite` 0.44.0 (edge and relay), `rustls` 0.23.49, `tokio` 1.55.0 and the rest of `Cargo.lock`; declared minimums raised to match. The Worker test packages (`wrangler`, `vitest`, `typescript`, Cloudflare types and plugin) and the CI actions `checkout` 7.0.1 and `setup-node` 7.2.0. Minimum Rust is unchanged (1.89). `spike/` test folders: same test packages, which takes `vite` past GHSA-p4f5-76q4-ffq7. `vite` is held on 8.3.x in `worker/` and `spike/rust/` (an `overrides` entry): under 8.4.5 the Worker tests cannot load the `.wasm` file.
 
