@@ -27,7 +27,7 @@ client stopped: done: demo finished
 
 ## Use it
 
-In a new project (not inside the clone above):
+In a new project (not inside the clone above; `cargo add` takes the crate from crates.io):
 
 ```sh
 cargo new myapp && cd myapp
@@ -89,6 +89,13 @@ async fn main() -> Result<(), Error> {
 - The callback is `impl Fn(&Event, Option<u16>) + Sync`: an ordinary synchronous closure called once per event, with the `Event` borrowed. `Event` has `seq: i64`, `delivery_id`, `received_at`, `method`, `path_suffix`, `query` (all `String`), `headers: Vec<(String, String)>` and `body_b64: String`. For slow work, hand the event to a channel and return.
 - `run` and `run_with_roots` return a `String`. `Error` is `Box<dyn std::error::Error + Send + Sync>`, so `?` converts I/O errors and `main` can return `Result<(), Error>`. `ExtraRoots::from_pem` takes `&[u8]` and returns `Result<ExtraRoots, Error>`.
 - tokio: `rt-multi-thread` and `macros` are for your own `#[tokio::main]`; any tokio 1.x works. `ExtraRoots` and `run_with_roots` exist with either TLS provider.
+
+More corners, each read from the client's code:
+
+- A replayed event reaches the callback like any other, with `Some(status)`; the status is whatever HTTP status your program answered, 4xx and 5xx included. The callback runs after delivery and before the acknowledgement is sent.
+- "The relay tells it to stop" means an error frame, and the `String` is the relay's `code: message` (the demo above stops with `done: demo finished`). That holds for `run` and `run_with_roots` alike. A channel already disabled when you connect is refused with 410 before any frame and is retried silently, so only a channel disabled while you are connected ends `run`.
+- A program that cannot be reached gives no acknowledgement, so until the client has acknowledged its first event the pause keeps growing as above.
+- `ExtraRoots::from_pem` reads every `CERTIFICATE` block and skips the other blocks; it is an error if there is none or one is not a usable root.
 
 ### A relay with a certificate from your own CA
 
