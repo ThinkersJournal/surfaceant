@@ -8,7 +8,9 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use surfaceant_client::{Config, Dedup, SessionEnd, check_ws_addrs, session};
+use surfaceant_client::{
+    Config, Dedup, ExtraRoots, SessionEnd, check_ws_addrs, session, session_with_roots,
+};
 use tokio::net::TcpListener;
 
 fn cfg(relay: String) -> Config {
@@ -170,6 +172,57 @@ async fn wss_to_an_invalid_certificate_is_refused() {
     assert!(
         msg.contains("certificate") || msg.contains("unknownissuer") || msg.contains("invalid"),
         "{err}"
+    );
+}
+
+/// README "A relay with a certificate from your own CA": the same server as the refusal test above, but the client
+/// is given that certificate through `ExtraRoots`, so the TLS handshake now completes. The control is the refusal
+/// test (same server shape, no extra roots, handshake fails).
+#[tokio::test]
+async fn extra_roots_make_a_self_signed_relay_trusted() {
+    let ck = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_string()]).expect("cert");
+    let cert = ck.cert.der().clone();
+    let key = rustls_pki_types_key(&ck);
+    let roots = ExtraRoots::from_pem(ck.cert.pem().as_bytes()).expect("roots");
+    let _ = provider().install_default();
+    let server_cfg =
+        tokio_rustls::rustls::ServerConfig::builder_with_provider(Arc::new(provider()))
+            .with_safe_default_protocol_versions()
+            .expect("protocol versions")
+            .with_no_client_auth()
+            .with_single_cert(vec![cert], key)
+            .expect("server config");
+    let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(server_cfg));
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    let server = tokio::spawn(async move {
+        let (s, _) = l.accept().await.unwrap();
+        acceptor
+            .accept(s)
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    });
+    let mut seen = Dedup::new(8);
+    let mut last = 0;
+    let end = tokio::time::timeout(
+        Duration::from_secs(20),
+        session_with_roots(
+            &cfg(format!("wss://127.0.0.1:{port}")),
+            &roots,
+            &mut seen,
+            &mut last,
+            &|_, _| {},
+        ),
+    )
+    .await
+    .expect("session returns");
+    // The server finishes its handshake with this client, so the certificate was accepted; the session then ends
+    // for a later reason (the stand-in server never speaks WebSocket).
+    let server_side = server.await.unwrap();
+    assert!(
+        server_side.is_ok(),
+        "the handshake should complete once the certificate is trusted: {server_side:?} / {end:?}"
     );
 }
 
