@@ -2,6 +2,10 @@
 
 Versions are allocated by the portfolio PM at merge time; one version covers every crate in the workspace.
 
+## 0.3.4 - 2026-12-24 (allocated by pm-assist; dependency updates, not breaking)
+
+- Dependencies on their latest releases: `rusqlite` 0.44.0 (edge and relay), `rustls` 0.23.49, `tokio` 1.55.0 and the rest of `Cargo.lock`; declared minimums raised to match. The Worker test packages (`wrangler`, `vitest`, `typescript`, Cloudflare types and plugin) and the CI actions `checkout` 7.0.1 and `setup-node` 7.2.0. Minimum Rust is unchanged (1.89). `spike/` test folders: same test packages, which takes `vite` past GHSA-p4f5-76q4-ffq7. `vite` is held on 8.3.x in `worker/` and `spike/rust/` (an `overrides` entry): under 8.4.5 the Worker tests cannot load the `.wasm` file.
+
 ## 0.3.3 - 2026-12-17 (allocated by pm-assist; CI only; not breaking)
 
 - CI: the `deny` job's cargo-deny action is repinned to the composite action's fixed defaults (`--all-features`, the Docker action's argument order).

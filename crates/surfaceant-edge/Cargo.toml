@@ -12,16 +12,16 @@ publish.workspace = true
 hickory-proto = "0.26.4"
 hickory-server = "0.26.4"
 async-trait = "0.1"
-tokio = { version = "1.54.1", features = ["full"] }
-rusqlite = { version = "0.43.0", features = ["bundled"] }
+tokio = { version = "1.55.0", features = ["full"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 ed25519-dalek = "3.0.0"
 instant-acme = { version = "0.8.6", default-features = false, features = ["hyper-rustls", "ring", "rcgen"] }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 x509-parser = "0.18.1"
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
-hyper = { version = "1.13.0", features = ["http1", "server", "client"] }
-hyper-util = { version = "0.1.21", features = ["tokio"] }
+hyper = { version = "1.13.1", features = ["http1", "server", "client"] }
+hyper-util = { version = "0.1.22", features = ["tokio"] }
 http-body-util = "0.1.5"
 
 [dev-dependencies]
-rcgen = "0.14.10"
+rcgen = "0.14.12"

@@ -119,6 +119,7 @@ async fn a_lookalike_name_does_not_pass_on_its_string() {
     assert!(matches!(end, SessionEnd::Retry(_)), "{end:?}");
 }
 
+#[allow(deprecated)] // `ring` provider: see `ensure_tls_provider` in surfaceant-client
 #[tokio::test]
 async fn wss_to_an_invalid_certificate_is_refused() {
     // A TLS server with a self-signed certificate for 127.0.0.1 that no root vouches for.
@@ -126,10 +127,14 @@ async fn wss_to_an_invalid_certificate_is_refused() {
     let cert = ck.cert.der().clone();
     let key = rustls_pki_types_key(&ck);
     let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
-    let server_cfg = tokio_rustls::rustls::ServerConfig::builder()
-        .with_no_client_auth()
-        .with_single_cert(vec![cert], key)
-        .expect("server config");
+    let server_cfg = tokio_rustls::rustls::ServerConfig::builder_with_provider(Arc::new(
+        tokio_rustls::rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .expect("protocol versions")
+    .with_no_client_auth()
+    .with_single_cert(vec![cert], key)
+    .expect("server config");
     let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(server_cfg));
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = l.local_addr().unwrap().port();

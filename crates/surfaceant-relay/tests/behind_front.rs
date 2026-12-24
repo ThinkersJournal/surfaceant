@@ -27,6 +27,7 @@ use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest, http::H
 
 const WAIT: Duration = Duration::from_secs(10);
 
+#[allow(deprecated)] // `ring` provider: see `ensure_tls_provider` in surfaceant-client
 async fn tls(addr: SocketAddr, trust: &CertificateDer<'static>) -> TlsStream<TcpStream> {
     let mut roots = RootCertStore::empty();
     roots.add(trust.clone()).unwrap();

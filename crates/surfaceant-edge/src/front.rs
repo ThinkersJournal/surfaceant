@@ -85,6 +85,7 @@ fn ours(sni: &str, apex: &str) -> bool {
             .is_some_and(|label| !label.is_empty() && !label.contains('.'))
 }
 
+#[allow(deprecated)] // `ring` provider: see `ensure_tls_provider` in surfaceant-client
 fn load(path: &PathBuf) -> Result<Arc<ServerConfig>, String> {
     let pem = std::fs::read(path).map_err(|e| format!("certificate file: {e}"))?;
     let chain: Vec<CertificateDer> = CertificateDer::pem_slice_iter(&pem)

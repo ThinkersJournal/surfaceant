@@ -67,7 +67,11 @@ impl ExtraRoots {
         if roots.len() == public {
             return Err("no certificate found in the PEM".into());
         }
-        let tls = rustls::ClientConfig::builder()
+        // The process's provider: the application's own, or `ring` from `ensure_tls_provider`.
+        let provider =
+            rustls::crypto::CryptoProvider::get_default().ok_or("no TLS crypto provider")?;
+        let tls = rustls::ClientConfig::builder_with_provider(provider.clone())
+            .with_safe_default_protocol_versions()?
             .with_root_certificates(roots)
             .with_no_client_auth();
         Ok(Self(Arc::new(tls)))
@@ -319,6 +323,8 @@ async fn connect_loopback(
 /// Select rustls's process-level crypto provider (`ring`) once. rustls 0.23 panics on the first TLS connection when
 /// none is selected and its features do not name exactly one, so a `wss://` relay would crash the client.
 /// An application that has already installed its own provider keeps it: the error from a second install is ignored.
+// rustls deprecates `ring` for lacking post-quantum key exchange; changing provider changes what consumers build.
+#[allow(deprecated)]
 fn ensure_tls_provider() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
