@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use surfaceant_client::{
-    Config, Dedup, Event, ExtraRoots, Frame, SessionEnd, run_with_roots, session,
+    Config, Dedup, Event, ExtraRoots, Frame, SessionEnd, deliver, run, run_with_roots, session,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;

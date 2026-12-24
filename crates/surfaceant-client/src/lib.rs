@@ -250,10 +250,10 @@ pub async fn deliver(target: &str, e: &Event) -> Result<u16, Error> {
         let mut chunk = [0u8; 1024];
         loop {
             let n = s.read(&mut chunk).await?;
+            buf.extend_from_slice(&chunk[..n]);
             if n == 0 || buf.windows(2).any(|w| w == b"\r\n") {
                 break;
             }
-            buf.extend_from_slice(&chunk[..n]);
         }
         Ok::<_, std::io::Error>(())
     })
