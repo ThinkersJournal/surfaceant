@@ -51,15 +51,15 @@ async fn main() {
 }
 ```
 
-You need a relay, a channel id and a token: the channel id and token come from whoever runs the relay (there is no public relay yet; to run your own see [`docs/DEPLOY.md`](https://github.com/ThinkersJournal/surfaceant/blob/main/docs/DEPLOY.md)). Export the token as `SURFACEANT_TOKEN` before `cargo run` (PowerShell: `$env:SURFACEANT_TOKEN="your-token"`). The callback runs only when an event arrives, with the `Event` (`event.seq` is an `i64`) and the HTTP status your program answered (`Option<u16>`; `None` only for a repeated delivery the client had already handed over, which is acknowledged again without being resent; a program that cannot be reached gives no callback and a reconnect). A relay that cannot be reached is retried for ever: `run` does not return and nothing prints, so check the relay URL and your network if it stays silent.
+You need a relay, a channel id and a token: the channel id and token come from whoever runs the relay (there is no public relay yet; to run your own see [`docs/DEPLOY.md`](https://github.com/ThinkersJournal/surfaceant/blob/main/docs/DEPLOY.md)). Export the token as `SURFACEANT_TOKEN` before `cargo run` (PowerShell: `$env:SURFACEANT_TOKEN="your-token"`). The callback runs only when an event arrives, with the `Event` (`event.seq` is an `i64`) and the HTTP status your program answered (`Option<u16>`; `None` only for a repeated delivery the client had already handed over, which is acknowledged again without being resent; a program that cannot be reached gives no callback: the client drops the relay connection and reconnects after the pause). A relay that cannot be reached is retried for ever: `run` does not return and nothing prints, so check the relay URL and your network if it stays silent.
 
-`run` reconnects with a growing pause (a failed connect never ends it) until the relay tells it to stop, then returns the reason as a `String`. Delivery is at-least-once:
+`run` reconnects with a growing pause (1, 2, 4 ... up to 60 seconds; once the client has acknowledged an event, the pause starts over at 1 second after each loss; a failed connect never ends it) until the relay tells it to stop, then returns the reason as a `String`. Delivery is at-least-once:
 an event is acknowledged once your program has answered with any HTTP status; if it cannot be reached the relay replays the
-event after the next connect. A repeated delivery id is dropped. A connect the relay refuses is retried like an unreachable relay; if the relay accepts the connection and then sends an error frame (for example, the channel was disabled), `run` returns its reason; a `ws://` relay that is not on loopback stops with a message that says to use `wss://`.
+event after the next connect. A delivery id the client has already handed over is not sent to your program again; the callback still runs for it, with status `None`. A connect the relay refuses (a wrong token is refused with HTTP 401, a disabled channel with 410) is retried like an unreachable relay, so a wrong token looks the same as a relay that is down; if the relay accepts the connection and then sends an error frame (for example, the channel was disabled), `run` returns its reason; a `ws://` relay that is not on loopback stops with a message that says to use `wss://`.
 
 ### A relay with a certificate from your own CA
 
-`run` trusts the public certificate authorities only. To also trust your own, pass its certificate to `run_with_roots`
+`run` trusts the public certificate authorities only (the Mozilla root set bundled in the crate through `webpki-roots`, not your operating system's store). To also trust your own, pass its certificate to `run_with_roots`
 instead; the public authorities stay trusted, `my-ca.pem` may hold one or several certificates (a CA or the server's own self-signed certificate), and the server certificate and host name are still verified.
 
 ```rust,no_run
