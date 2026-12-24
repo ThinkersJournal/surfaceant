@@ -2,7 +2,7 @@
 
 Let a program on your machine be reached from the internet without opening a port. This client keeps one outbound
 WebSocket to a SurfaceAnt relay; every request the relay receives for your channel is replayed to your
-program over plain HTTP on this machine, with its body and signature header intact (the client sets `Host` and `Content-Length` itself). Your program checks the sender's signature itself; the relay never holds your secret.
+program over plain HTTP on this machine, with its body and signature header intact (the client sets `Host` and `Content-Length` itself). Your program checks the sender's signature itself.
 
 Needs Rust 1.89 or newer (`rustc --version`).
 
@@ -13,7 +13,7 @@ git clone https://github.com/ThinkersJournal/surfaceant && cd surfaceant
 cargo run -p surfaceant-client --example hello
 ```
 
-The first build compiles about 75 crates and takes a minute or more with no progress message before the output appears; it has not hung.
+The first build compiles all the dependencies (`cargo tree` lists them) and takes a minute or more with no progress message before the output appears; it has not hung.
 
 It starts a stand-in relay and a stand-in program inside one process and prints:
 
