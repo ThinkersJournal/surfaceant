@@ -73,6 +73,19 @@ let why = run_with_roots(cfg, roots, |event, status| println!("event {} -> {stat
 # }
 ```
 
+### Choosing the TLS crypto provider
+
+The client uses `ring` by default. Turn on the `aws-lc-rs` feature to use `aws-lc-rs` instead:
+
+```toml
+surfaceant-client = { version = "0.3", default-features = false, features = ["aws-lc-rs"] }
+```
+
+The difference, read from rustls 0.23.49's own documentation: only the `aws-lc-rs` provider offers the post-quantum
+hybrid key exchange `X25519MLKEM768`, and `aws-lc-rs` needs a C toolchain at build time (cmake and a C compiler, see
+its requirements page), where `ring` does not. If both features are on (Cargo adds features up), `aws-lc-rs` wins. An
+application that installs its own rustls provider first keeps it. CI builds and tests both choices.
+
 ## Status
 
 Pre-1.0: a breaking change raises the second number. The relay is a Cloudflare Worker in the same repository; there is no

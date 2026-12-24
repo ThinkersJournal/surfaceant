@@ -119,22 +119,31 @@ async fn a_lookalike_name_does_not_pass_on_its_string() {
     assert!(matches!(end, SessionEnd::Retry(_)), "{end:?}");
 }
 
+/// The provider this build of the client selects (`aws-lc-rs` wins when both features are on).
+#[cfg(feature = "aws-lc-rs")]
+fn provider() -> tokio_rustls::rustls::crypto::CryptoProvider {
+    tokio_rustls::rustls::crypto::aws_lc_rs::default_provider()
+}
+#[cfg(all(feature = "ring", not(feature = "aws-lc-rs")))]
 #[allow(deprecated)] // `ring` provider: see `ensure_tls_provider` in surfaceant-client
+fn provider() -> tokio_rustls::rustls::crypto::CryptoProvider {
+    tokio_rustls::rustls::crypto::ring::default_provider()
+}
+
 #[tokio::test]
 async fn wss_to_an_invalid_certificate_is_refused() {
     // A TLS server with a self-signed certificate for 127.0.0.1 that no root vouches for.
     let ck = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_string()]).expect("cert");
     let cert = ck.cert.der().clone();
     let key = rustls_pki_types_key(&ck);
-    let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
-    let server_cfg = tokio_rustls::rustls::ServerConfig::builder_with_provider(Arc::new(
-        tokio_rustls::rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .expect("protocol versions")
-    .with_no_client_auth()
-    .with_single_cert(vec![cert], key)
-    .expect("server config");
+    let _ = provider().install_default();
+    let server_cfg =
+        tokio_rustls::rustls::ServerConfig::builder_with_provider(Arc::new(provider()))
+            .with_safe_default_protocol_versions()
+            .expect("protocol versions")
+            .with_no_client_auth()
+            .with_single_cert(vec![cert], key)
+            .expect("server config");
     let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(server_cfg));
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = l.local_addr().unwrap().port();
