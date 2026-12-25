@@ -1,8 +1,8 @@
 # surfaceant-client
 
 Let a program on your machine be reached from the internet without opening a port. This client keeps one outbound
-WebSocket to a SurfaceAnt relay; every request the relay receives for your channel is replayed, untouched, to your
-program over plain HTTP on this machine. Your program checks the sender's signature itself; the relay never holds your secret.
+WebSocket to a SurfaceAnt relay; every request the relay receives for your channel is replayed to your
+program over plain HTTP on this machine, with its body and signature header intact (the client sets `Host` and `Content-Length` itself). Your program checks the sender's signature itself.
 
 Needs Rust 1.89 or newer (`rustc --version`).
 
@@ -13,7 +13,7 @@ git clone https://github.com/ThinkersJournal/surfaceant && cd surfaceant
 cargo run -p surfaceant-client --example hello
 ```
 
-The first build compiles about 75 crates and takes a minute or more with no progress message before the output appears; it has not hung.
+The first build compiles all the dependencies (`cargo tree` lists them) and takes a minute or more with no progress message before the output appears; it has not hung.
 
 It starts a stand-in relay and a stand-in program inside one process and prints:
 
@@ -27,7 +27,7 @@ client stopped: done: demo finished
 
 ## Use it
 
-In a new project (not inside the clone above):
+In a new project (not inside the clone above; `cargo add` takes the crate from crates.io):
 
 ```sh
 cargo new myapp && cd myapp
@@ -51,17 +51,56 @@ async fn main() {
 }
 ```
 
-You need a relay, a channel id and a token: the channel id and token come from whoever runs the relay (there is no public relay yet; to run your own see [`docs/DEPLOY.md`](https://github.com/ThinkersJournal/surfaceant/blob/main/docs/DEPLOY.md)). Export the token as `SURFACEANT_TOKEN` before `cargo run` (PowerShell: `$env:SURFACEANT_TOKEN="your-token"`). The callback prints only when an event arrives, so a relay that cannot be reached looks silent until `run` returns.
+You need a relay, a channel id and a token: the channel id and token come from whoever runs the relay (there is no public relay yet; to run your own see [`docs/DEPLOY.md`](https://github.com/ThinkersJournal/surfaceant/blob/main/docs/DEPLOY.md)). Export the token as `SURFACEANT_TOKEN` before `cargo run` (PowerShell: `$env:SURFACEANT_TOKEN="your-token"`). The callback runs only when an event arrives, with the `Event` (`event.seq` is an `i64`) and the HTTP status your program answered (`Option<u16>`; `None` only for a delivery id this `run` has already handled (the client remembers the last 1024 in memory, so a restarted process forgets them and an event can reach your program again: tolerate repeats, by delivery id), which is acknowledged again without being resent; a program that cannot be reached gives no callback: the client drops the relay connection and reconnects after the pause). A relay that cannot be reached (this includes a certificate your roots do not trust, with `run_with_roots` too) is retried for ever: `run` and `run_with_roots` do not return and nothing prints, so check the relay URL and your network if it stays silent.
 
-`run` reconnects with a growing pause until the relay tells it to stop, then returns the reason. Delivery is at-least-once:
+`run` reconnects with a growing pause (1, 2, 4 ... up to 60 seconds; once the client has acknowledged an event, the pause starts over at 1 second after each loss; a failed connect never ends it) until the relay tells it to stop, then returns the reason as a `String`. Delivery is at-least-once:
 an event is acknowledged once your program has answered with any HTTP status; if it cannot be reached the relay replays the
-event after the next connect. A repeated delivery id is dropped. If the relay or token is wrong, `run` returns or retries
-with the relay's reason; a `ws://` relay that is not on loopback stops with a message that says to use `wss://`.
+event after the next connect. A delivery id the client has already handed over is not sent to your program again; the callback still runs for it, with status `None`. A connect the relay refuses (a wrong token is refused with HTTP 401, a disabled channel with 410) is retried like an unreachable relay, so a wrong token looks the same as a relay that is down; if the relay accepts the connection and then sends an error frame (for example, the channel was disabled), `run` returns its reason; a `ws://` relay that is not on loopback stops with a message that says to use `wss://`.
+
+### Types and setup
+
+Everything the examples above rely on, as a program that compiles (`cargo test --doc` builds it):
+
+```rust,no_run
+use std::sync::atomic::{AtomicU64, Ordering};
+use surfaceant_client::{Config, Error, ExtraRoots, run_with_roots};
+
+#[tokio::main]
+async fn main() -> Result<(), Error> {
+    let cfg = Config {
+        relay: "wss://relay.example".into(),
+        channel_id: std::env::var("MY_CHANNEL_ID")?, // the crate reads no environment variable itself; the names are yours
+        token: std::env::var("MY_TOKEN")?,
+        target: "http://127.0.0.1:9000".into(),
+    };
+    let roots = ExtraRoots::from_pem(&std::fs::read("my-ca.pem")?)?; // relative to the working directory
+    let seen = AtomicU64::new(0); // the callback is a shared `Fn`: keep state in atomics or a `Mutex`
+    let why: String = run_with_roots(cfg, roots, |event, status| {
+        let n = seen.fetch_add(1, Ordering::Relaxed) + 1;
+        println!("#{n} seq {} id {} -> {status:?}", event.seq, event.delivery_id);
+    })
+    .await;
+    eprintln!("stopped: {why}");
+    Ok(())
+}
+```
+
+- `Config` has exactly the four public `String` fields shown, no others and no `Default`; it is `Clone`, and its `Debug` hides the token. `relay` is a bare `wss://host` (a `ws://` loopback relay may carry a port, such as `ws://127.0.0.1:8787`).
+- The callback is `impl Fn(&Event, Option<u16>) + Sync`: an ordinary synchronous closure called once per event, with the `Event` borrowed. `Event` has `seq: i64`, `delivery_id`, `received_at`, `method`, `path_suffix`, `query` (all `String`), `headers: Vec<(String, String)>` and `body_b64: String`. For slow work, hand the event to a channel and return.
+- `run` and `run_with_roots` return a `String`. `Error` is `Box<dyn std::error::Error + Send + Sync>`, so `?` converts I/O errors and `main` can return `Result<(), Error>`. `ExtraRoots::from_pem` takes `&[u8]` and returns `Result<ExtraRoots, Error>`.
+- tokio: `rt-multi-thread` and `macros` are for your own `#[tokio::main]`; any tokio 1.x works. `ExtraRoots` and `run_with_roots` exist with either TLS provider.
+
+More corners, each read from the client's code:
+
+- An event the relay sends again because your program could not be reached the first time reaches the callback like any other, with `Some(status)`; only an event that already got through once (same delivery id) arrives as `None`. The status is whatever HTTP status your program answered; the tests cover a 503. The callback runs after delivery and before the acknowledgement is sent.
+- "The relay tells it to stop" means an error frame, and the `String` is the relay's `code: message` (the demo above stops with `done: demo finished`). That holds for `run` and `run_with_roots` alike. A channel already disabled when you connect is refused with 410 before any frame and is retried silently, so only a channel disabled while you are connected ends `run`.
+- A program that cannot be reached gives no acknowledgement, so until the client has acknowledged its first event the pause keeps growing as above.
+- `ExtraRoots::from_pem` reads every `CERTIFICATE` block and skips the other blocks; it is an error if there is none or one is not a usable root.
 
 ### A relay with a certificate from your own CA
 
-`run` trusts the public certificate authorities only. To also trust your own, pass its certificate to `run_with_roots`
-instead; the server certificate and host name are still verified.
+`run` trusts the public certificate authorities only (the Mozilla root set bundled in the crate through `webpki-roots`, not your operating system's store). To also trust your own, pass its certificate to `run_with_roots`
+instead; the public authorities stay trusted, `my-ca.pem` may hold one or several certificates (a CA or the server's own self-signed certificate), and the server certificate and host name are still verified.
 
 ```rust,no_run
 # use surfaceant_client::{Config, Error, ExtraRoots, run_with_roots};
@@ -72,6 +111,19 @@ let why = run_with_roots(cfg, roots, |event, status| println!("event {} -> {stat
 # Ok(())
 # }
 ```
+
+### Choosing the TLS crypto provider
+
+The client uses `ring` by default. Turn on the `aws-lc-rs` feature to use `aws-lc-rs` instead:
+
+```toml
+surfaceant-client = { version = "0.3", default-features = false, features = ["aws-lc-rs"] }
+```
+
+The difference, read from rustls 0.23.49's own documentation: only the `aws-lc-rs` provider offers the post-quantum
+hybrid key exchange `X25519MLKEM768`, and `aws-lc-rs` needs a C toolchain at build time (cmake and a C compiler, see
+its requirements page), where `ring` does not. If both features are on (Cargo adds features up), `aws-lc-rs` wins. An
+application that installs its own rustls provider first keeps it. CI builds and tests both choices.
 
 ## Status
 

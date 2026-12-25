@@ -67,7 +67,7 @@ impl ExtraRoots {
         if roots.len() == public {
             return Err("no certificate found in the PEM".into());
         }
-        // The process's provider: the application's own, or `ring` from `ensure_tls_provider`.
+        // The process's provider: the application's own, or the one `ensure_tls_provider` selected.
         let provider =
             rustls::crypto::CryptoProvider::get_default().ok_or("no TLS crypto provider")?;
         let tls = rustls::ClientConfig::builder_with_provider(provider.clone())
@@ -250,10 +250,10 @@ pub async fn deliver(target: &str, e: &Event) -> Result<u16, Error> {
         let mut chunk = [0u8; 1024];
         loop {
             let n = s.read(&mut chunk).await?;
+            buf.extend_from_slice(&chunk[..n]);
             if n == 0 || buf.windows(2).any(|w| w == b"\r\n") {
                 break;
             }
-            buf.extend_from_slice(&chunk[..n]);
         }
         Ok::<_, std::io::Error>(())
     })
@@ -320,10 +320,22 @@ async fn connect_loopback(
     Ok(TcpStream::connect(addrs[0]).await?)
 }
 
-/// Select rustls's process-level crypto provider (`ring`) once. rustls 0.23 panics on the first TLS connection when
-/// none is selected and its features do not name exactly one, so a `wss://` relay would crash the client.
-/// An application that has already installed its own provider keeps it: the error from a second install is ignored.
-// rustls deprecates `ring` for lacking post-quantum key exchange; changing provider changes what consumers build.
+/// Select rustls's process-level crypto provider once: `aws-lc-rs` when that feature is on (it wins even if `ring` is
+/// also on, since features add up and a consumer asking for it wants it), otherwise `ring`. rustls 0.23 panics on the
+/// first TLS connection when none is selected and its features do not name exactly one, so a `wss://` relay would
+/// crash the client. An application that has already installed its own provider keeps it: the error from a second
+/// install is ignored.
+#[cfg(feature = "aws-lc-rs")]
+fn ensure_tls_provider() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    });
+}
+
+/// See the `aws-lc-rs` variant. rustls deprecates `ring` for lacking post-quantum key exchange; the default stays
+/// `ring` because `aws-lc-rs` needs a C toolchain and changing the default changes what consumers build.
+#[cfg(all(feature = "ring", not(feature = "aws-lc-rs")))]
 #[allow(deprecated)]
 fn ensure_tls_provider() {
     static ONCE: std::sync::Once = std::sync::Once::new();
@@ -331,6 +343,11 @@ fn ensure_tls_provider() {
         let _ = rustls::crypto::ring::default_provider().install_default();
     });
 }
+
+#[cfg(not(any(feature = "ring", feature = "aws-lc-rs")))]
+compile_error!(
+    "surfaceant-client needs a TLS crypto provider: enable the `ring` (default) or `aws-lc-rs` feature"
+);
 
 async fn session_inner(
     cfg: &Config,
