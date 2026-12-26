@@ -48,5 +48,7 @@ One row per behaviour sentence of `crates/surfaceant-client/README.md`: the test
 | 44 | CI builds and tests both choices | TEST: CI job tls provider (ring (default)) and (aws-lc-rs) |
 | 45 | `Event` is `Debug` and `Clone` | HAND: `#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]` on `Event` in crates/surfaceant-proto/src/lib.rs:57; no client test. |
 | 46 | `body_b64` is the raw body in standard, padded base64 | HAND: proto doc at lib.rs:73 and `STANDARD.encode`/`decode` at lib.rs:113-119 (decode error path tested at lib.rs:210); no client test. |
+| 47 | a 500, a 404 and a 200 reach the callback as the program's own status | TEST: delivery: deliver_returns_the_programs_status_for_500_404_and_200 (and the 503 test) |
+| 48 | `delivery_id` is the sender's header, else 32 hex; `received_at` is UTC RFC 3339 | TEST: surfaceant-relay tests/relay.rs delivery_id_comes_from_the_sender_or_is_32_hex_and_received_at_is_utc_rfc3339 (the Rust relay; the Worker runs the same `delivery_id_from` and `hex`, not tested here) |
 
-44 clauses: 36 tested, 8 by named hand check (19, 23, 27, 34, 35, 42, 45, 46), 0 unlabelled.
+46 clauses: 38 tested, 8 by named hand check (19, 23, 27, 34, 35, 42, 45, 46), 0 unlabelled.

@@ -307,6 +307,43 @@ async fn bytes_headers_path_and_query_arrive_untouched_once_and_in_order() {
     quiet(&mut again).await;
 }
 
+/// README: `delivery_id` is the first non-empty `X-GitHub-Delivery`, `X-Delivery-Id` or `Idempotency-Key` header, else
+/// a random 32-character hex string; `received_at` is RFC 3339 in UTC.
+#[tokio::test]
+async fn delivery_id_comes_from_the_sender_or_is_32_hex_and_received_at_is_utc_rfc3339() {
+    let dir = Dir::new("formats");
+    let r = serve(config(&dir, limits())).await.unwrap();
+    let c = provision(&r).await;
+    let path = format!("/hooks/{}", c.id);
+    for headers in [
+        vec![("X-Delivery-Id", "xd-1")],
+        vec![("Idempotency-Key", "ik-1")],
+        vec![("X-GitHub-Delivery", ""), ("Idempotency-Key", "ik-2")],
+        vec![],
+    ] {
+        assert_eq!(http(r.addr, "POST", &path, &headers, b"x").await.status, 202);
+    }
+    let (mut ws, _) = connect(&r, &c).await;
+    let mut ids = Vec::new();
+    for _ in 0..4 {
+        let e = next(&mut ws).await;
+        let at = e["received_at"].as_str().unwrap().to_string();
+        let b = at.as_bytes();
+        assert!(
+            at.len() >= 20 && b[4] == b'-' && b[7] == b'-' && b[10] == b'T' && b[13] == b':' && b[16] == b':'
+                && at.ends_with('Z'),
+            "received_at {at:?}"
+        );
+        ids.push(e["delivery_id"].as_str().unwrap().to_string());
+    }
+    assert_eq!(&ids[..3], ["xd-1", "ik-1", "ik-2"]);
+    assert!(
+        ids[3].len() == 32 && ids[3].bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+        "random id {:?}",
+        ids[3]
+    );
+}
+
 #[tokio::test]
 async fn refusals_tokens_sizes_protocol_and_disable() {
     let dir = Dir::new("refuse");

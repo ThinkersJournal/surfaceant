@@ -233,6 +233,19 @@ async fn the_status_is_read_without_waiting_for_the_program_to_hang_up() {
     assert_eq!(got.expect("status"), 204);
 }
 
+/// The status is the program's own, for 5xx and 4xx and 2xx alike: `deliver` returns exactly what the program answered.
+#[tokio::test]
+async fn deliver_returns_the_programs_status_for_500_404_and_200() {
+    for status in [500u16, 404, 200] {
+        let (port, hits) = program(status).await;
+        let got = deliver(&format!("http://127.0.0.1:{port}"), &event(1, "d"))
+            .await
+            .expect("status");
+        assert_eq!(got, status);
+        assert_eq!(hits.load(Ordering::SeqCst), 1, "sent once for {status}");
+    }
+}
+
 /// The status line may arrive in pieces: the client keeps reading until the line is complete, and does not take the
 /// first bytes it gets as the answer.
 #[tokio::test]

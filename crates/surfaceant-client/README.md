@@ -86,7 +86,7 @@ async fn main() -> Result<(), Error> {
 ```
 
 - `Config` has exactly the four public `String` fields shown, no others and no `Default`; it is `Clone`, and its `Debug` hides the token. `relay` is a bare `wss://host` (a `ws://` loopback relay may carry a port, such as `ws://127.0.0.1:8787`).
-- The callback is `impl Fn(&Event, Option<u16>) + Sync`: an ordinary synchronous closure called once per event, with the `Event` borrowed. `Event` has `seq: i64`, `delivery_id`, `received_at`, `method`, `path_suffix`, `query` (all `String`), `headers: Vec<(String, String)>` and `body_b64: String` (the raw body in standard, padded base64). `Event` is `Debug` and `Clone`, so `{event:?}` prints it. For slow work, hand the event to a channel and return.
+- The callback is `impl Fn(&Event, Option<u16>) + Sync`: an ordinary synchronous closure called once per event, with the `Event` borrowed. `Event` has `seq: i64`, `delivery_id`, `received_at`, `method`, `path_suffix`, `query` (all `String`), `headers: Vec<(String, String)>` and `body_b64: String` (the raw body in standard, padded base64). `Event` is `Debug` and `Clone`, so `{event:?}` prints it. `delivery_id` is the first non-empty `X-GitHub-Delivery`, `X-Delivery-Id` or `Idempotency-Key` header of the request, or a random 32-character hex string when it has none; `received_at` is when the relay stored the event, in UTC, RFC 3339 (such as `2026-12-26T05:55:49.123Z`). For slow work, hand the event to a channel and return.
 - `run` and `run_with_roots` return a `String`. `Error` is `Box<dyn std::error::Error + Send + Sync>`, so `?` converts I/O errors and `main` can return `Result<(), Error>`. `ExtraRoots::from_pem` takes `&[u8]` and returns `Result<ExtraRoots, Error>`.
 - tokio: `rt-multi-thread` and `macros` are for your own `#[tokio::main]`; any tokio 1.x works. `ExtraRoots` and `run_with_roots` exist with either TLS provider.
 
@@ -124,6 +124,10 @@ The difference, read from rustls 0.23.49's own documentation: only the `aws-lc-r
 hybrid key exchange `X25519MLKEM768`, and `aws-lc-rs` needs a C toolchain at build time (cmake and a C compiler, see
 its requirements page), where `ring` does not. If both features are on (Cargo adds features up), `aws-lc-rs` wins. An
 application that installs its own rustls provider first keeps it. CI builds and tests both choices.
+
+## What this README does not cover
+
+`run` and `run_with_roots` are `async fn`s: call them from a Tokio runtime. How the relay stores and replays events, and how to deploy one, is in `docs/DESIGN.md` and `docs/DEPLOY.md`.
 
 ## Status
 
