@@ -86,7 +86,7 @@ async fn main() -> Result<(), Error> {
 ```
 
 - `Config` has exactly the four public `String` fields shown, no others and no `Default`; it is `Clone`, and its `Debug` hides the token. `relay` is a bare `wss://host` (a `ws://` loopback relay may carry a port, such as `ws://127.0.0.1:8787`).
-- The callback is `impl Fn(&Event, Option<u16>) + Sync`: an ordinary synchronous closure called once per event, with the `Event` borrowed. `Event` has `seq: i64`, `delivery_id`, `received_at`, `method`, `path_suffix`, `query` (all `String`), `headers: Vec<(String, String)>` and `body_b64: String`. For slow work, hand the event to a channel and return.
+- The callback is `impl Fn(&Event, Option<u16>) + Sync`: an ordinary synchronous closure called once per event, with the `Event` borrowed. `Event` has `seq: i64`, `delivery_id`, `received_at`, `method`, `path_suffix`, `query` (all `String`), `headers: Vec<(String, String)>` and `body_b64: String` (the raw body in standard, padded base64). `Event` is `Debug` and `Clone`, so `{event:?}` prints it. For slow work, hand the event to a channel and return.
 - `run` and `run_with_roots` return a `String`. `Error` is `Box<dyn std::error::Error + Send + Sync>`, so `?` converts I/O errors and `main` can return `Result<(), Error>`. `ExtraRoots::from_pem` takes `&[u8]` and returns `Result<ExtraRoots, Error>`.
 - tokio: `rt-multi-thread` and `macros` are for your own `#[tokio::main]`; any tokio 1.x works. `ExtraRoots` and `run_with_roots` exist with either TLS provider.
 

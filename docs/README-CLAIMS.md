@@ -46,5 +46,7 @@ One row per behaviour sentence of `crates/surfaceant-client/README.md`: the test
 | 42 | aws-lc-rs needs a C toolchain, ring does not | HAND: from the rustls / aws-lc-rs docs at the locked version (a C toolchain is needed); not testable. |
 | 43 | an application's own provider installed first is kept | TEST: own_provider: a_provider_installed_first_is_the_one_in_use_afterwards |
 | 44 | CI builds and tests both choices | TEST: CI job tls provider (ring (default)) and (aws-lc-rs) |
+| 45 | `Event` is `Debug` and `Clone` | HAND: `#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]` on `Event` in crates/surfaceant-proto/src/lib.rs:57; no client test. |
+| 46 | `body_b64` is the raw body in standard, padded base64 | HAND: proto doc at lib.rs:73 and `STANDARD.encode`/`decode` at lib.rs:113-119 (decode error path tested at lib.rs:210); no client test. |
 
-42 clauses: 36 tested, 6 by named hand check, 0 unlabelled.
+44 clauses: 36 tested, 8 by named hand check (19, 23, 27, 34, 35, 42, 45, 46), 0 unlabelled.
