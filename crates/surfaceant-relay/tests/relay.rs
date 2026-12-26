@@ -321,7 +321,10 @@ async fn delivery_id_comes_from_the_sender_or_is_32_hex_and_received_at_is_utc_r
         vec![("X-GitHub-Delivery", ""), ("Idempotency-Key", "ik-2")],
         vec![],
     ] {
-        assert_eq!(http(r.addr, "POST", &path, &headers, b"x").await.status, 202);
+        assert_eq!(
+            http(r.addr, "POST", &path, &headers, b"x").await.status,
+            202
+        );
     }
     let (mut ws, _) = connect(&r, &c).await;
     let mut ids = Vec::new();
@@ -330,7 +333,12 @@ async fn delivery_id_comes_from_the_sender_or_is_32_hex_and_received_at_is_utc_r
         let at = e["received_at"].as_str().unwrap().to_string();
         let b = at.as_bytes();
         assert!(
-            at.len() >= 20 && b[4] == b'-' && b[7] == b'-' && b[10] == b'T' && b[13] == b':' && b[16] == b':'
+            at.len() >= 20
+                && b[4] == b'-'
+                && b[7] == b'-'
+                && b[10] == b'T'
+                && b[13] == b':'
+                && b[16] == b':'
                 && at.ends_with('Z'),
             "received_at {at:?}"
         );
@@ -339,7 +347,10 @@ async fn delivery_id_comes_from_the_sender_or_is_32_hex_and_received_at_is_utc_r
     }
     assert_eq!(&ids[..3], ["xd-1", "ik-1", "ik-2"]);
     assert!(
-        ids[3].len() == 32 && ids[3].bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+        ids[3].len() == 32
+            && ids[3]
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
         "random id {:?}",
         ids[3]
     );
