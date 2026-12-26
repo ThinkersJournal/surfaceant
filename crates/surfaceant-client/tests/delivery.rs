@@ -233,6 +233,51 @@ async fn the_status_is_read_without_waiting_for_the_program_to_hang_up() {
     assert_eq!(got.expect("status"), 204);
 }
 
+/// The status line may arrive in pieces: the client keeps reading until the line is complete, and does not take the
+/// first bytes it gets as the answer.
+#[tokio::test]
+async fn a_status_line_split_across_two_reads_is_still_read_whole() {
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (mut s, _) = l.accept().await.unwrap();
+        let mut buf = [0u8; 4096];
+        let _ = s.read(&mut buf).await;
+        s.write_all(b"HTTP/1.1 20").await.unwrap();
+        s.flush().await.unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        s.write_all(b"2 Accepted\r\n\r\n").await.unwrap();
+    });
+    let got = tokio::time::timeout(
+        Duration::from_secs(5),
+        deliver(&format!("http://127.0.0.1:{port}"), &event(1, "d")),
+    )
+    .await
+    .expect("answered");
+    assert_eq!(got.expect("status"), 202);
+}
+
+/// A program that hangs up before it sent any status is an error, reported as soon as it hangs up (not after the
+/// 30 s deadline).
+#[tokio::test]
+async fn a_program_that_hangs_up_without_a_status_is_an_error_at_once() {
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (mut s, _) = l.accept().await.unwrap();
+        let mut buf = [0u8; 4096];
+        let _ = s.read(&mut buf).await;
+        drop(s);
+    });
+    let got = tokio::time::timeout(
+        Duration::from_secs(5),
+        deliver(&format!("http://127.0.0.1:{port}"), &event(1, "d")),
+    )
+    .await
+    .expect("returned without waiting for the 30 s deadline");
+    assert!(got.is_err(), "no status line was sent: {got:?}");
+}
+
 /// A byte that would split or forge a header line is refused before anything is sent: `\r`, `\n` or `:` in a name,
 /// `\r` or `\n` in a value. The refusal is told apart from a connection failure by its message.
 #[tokio::test]

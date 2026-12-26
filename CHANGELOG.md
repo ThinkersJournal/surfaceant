@@ -2,6 +2,10 @@
 
 Versions are allocated by the portfolio PM at merge time; one version covers every crate in the workspace.
 
+## 0.3.6 - 2026-12-26 (allocated by pm-assist; tests and docs, not breaking)
+
+- Client tests for config and delivery, README claims census, a Rust dependency spike (not published). No change to the client source.
+
 ## 0.3.5 - 2026-12-25 (allocated by pm-assist; additive, not breaking)
 
 - `surfaceant-client`: `deliver` now returns as soon as the status line is complete, without waiting for the connection to close.
