@@ -335,6 +335,7 @@ async fn delivery_id_comes_from_the_sender_or_is_32_hex_and_received_at_is_utc_r
             "received_at {at:?}"
         );
         ids.push(e["delivery_id"].as_str().unwrap().to_string());
+        send(&mut ws, json!({"type": "ack", "seq": e["seq"]})).await; // window 2: ack to release the next
     }
     assert_eq!(&ids[..3], ["xd-1", "ik-1", "ik-2"]);
     assert!(
