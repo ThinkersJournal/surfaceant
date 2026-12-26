@@ -31,7 +31,7 @@ One row per behaviour sentence of `crates/surfaceant-client/README.md`: the test
 | 27 | any tokio 1.x works | HAND: Cargo.toml requires tokio `1`; only the locked tokio is built (CI builds the lock). |
 | 28 | ExtraRoots and run_with_roots exist with either provider | TEST: CI jobs tls provider (ring) and (aws-lc-rs) build the tests that use ExtraRoots |
 | 29 | a replayed event reaches the callback like any other with Some(status) | TEST: delivery: an_event_sent_again_after_the_program_was_down_reaches_the_callback_with_a_status |
-| 30 | status is the program's status incl 4xx/5xx | TEST: delivery: ..._the_status_is_the_programs (statuses incl 4xx/5xx not all asserted: check) (the README names only the 503 the test covers) |
+| 30 | status is the program's status incl 4xx/5xx | TEST: delivery: ..._the_status_is_the_programs (statuses incl 4xx/5xx not all asserted: check) (README now names 200, 404, 500, 503; row 47 pins 200/404/500) |
 | 31 | callback runs after delivery, before the ack is sent | TEST: delivery: ..._the_callback_precedes_the_ack |
 | 32 | run_with_roots stops on an error frame like run | TEST: delivery: run_with_roots_returns_the_relays_code_and_message |
 | 33 | from_pem skips non-CERTIFICATE blocks; errors on none or unusable | TEST: roots: from_pem_reads_certificate_blocks_skips_others_and_errors_on_none_or_unusable |
