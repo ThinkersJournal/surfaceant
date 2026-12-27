@@ -2,6 +2,10 @@
 
 Versions are allocated by the portfolio PM at merge time; one version covers every crate in the workspace.
 
+## 0.3.7 - 2026-12-27 (allocated by pm-assist; tests and docs, not breaking)
+
+- README event types, client and relay tests, worker tests.
+
 ## 0.3.6 - 2026-12-26 (allocated by pm-assist; tests and docs, not breaking)
 
 - Client tests for config and delivery, README claims census, a Rust dependency spike (not published). No change to the client source.
