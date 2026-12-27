@@ -86,3 +86,20 @@ The report below is as the agent returned it, except that local paths are redact
 > - Actual relay delivery could not be exercised, as the README itself says. A stranger who follows the README reaches every outcome it promises, and nothing in it misled me.
 
 **After trial 3 (text only, so no re-trial):** the client README licence links are now absolute GitHub URLs (the relative-link gap noted in trial 2; trial 3 did not report it), and a PowerShell line for setting `SURFACEANT_TOKEN` was added (trial 3 friction 1). Still open: no public relay (friction 3) and frictions 2, 4 and 5.
+
+## Trials 7 to 10 (cold reader, README only, fresh Sonnet each time)
+
+Brief (trials 9 and 10 verbatim apart from the file path): read only `crates/surfaceant-client/README.md`; answer each of nine questions from it with the exact quoted sentence, or write NOT STATED; then list every guess tagged `missing-fact`, `ambiguous` or `wording`, with a count per kind. The questions: (1) what status acknowledges an event and what a 200, 404, 500 and 503 do; (2) the type and encoding of `body_b64`; (3) what `delivery_id` and `received_at` contain; (4) whether `Event` prints and `Config` and `ExtraRoots` clone; (5) whether `run` needs a Tokio runtime; (6) whether you must run a relay and where deploy is explained; (7) what happens when the relay is unreachable or the program does not answer for long; (8) whether the client verifies signatures; (9) what the README does not cover. Trials 7 and 8 had seven and eight questions (no 4's `ExtraRoots`, no 8).
+
+| Trial | README at | Answered with a quote | missing-fact | ambiguous | wording |
+|-------|-----------|-----------------------|--------------|-----------|---------|
+| 7 | a7b3c2f minus the status sentence | 7 of 7 | n/a (untagged) | n/a | n/a |
+| 8 | a7b3c2f | 8 of 8 | 1 | 3 | 3 |
+| 9 | 6600083 | 9 of 9 | 2 | 3 | 3 |
+| 10 | 1902001 | 9 of 9 | 5 | 3 | 3 |
+
+Every question was answered with a quote in every trial and none came back NOT STATED. What changed between trials: trial 8's gaps were fixed in 6600083, trial 9's two missing facts (lowercase hex, 5xx) in dc3b8a5 and its ambiguous and wording items in 1902001. Trial 10 re-read the dc3b8a5 facts: both were answered with the new sentences.
+
+Open after trial 10 (not fixed here): `missing-fact` 5: whether the 30 s case counts as "answered", `Send`/`Sync` of `Event` and `Config`, what running a relay involves, a consolidated limitations list, and whether header values are decoded. `ambiguous` 3: "does not return" against "until the relay tells it to stop", the 30 s parenthesis read as a timeout, and "Debug hides the token" for printing a `Config`. `wording` 3: the `None` and unreachable bullets, the long reconnect-pause sentence, and the case-insensitivity note's distance from `delivery_id`.
+
+Stop reason (pm-ants rule: verified zero, or two equal counts of the same kind with a reason): `ambiguous` was 3 in trials 8, 9 and 10 and `wording` was 3 in all three, but the items differ each time (the reader finds new nits in text that already answered its question), and every question's answer was quoted. The five `missing-fact` items of trial 10 are not answers to any of the nine questions; they are new topics, not regressions. Not verified zero. Edits after trial 10: none to the README.
