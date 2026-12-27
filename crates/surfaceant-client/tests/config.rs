@@ -2,7 +2,7 @@
 
 //! README: `Config` is `Clone`, so a program can keep one and hand a copy to `run`.
 
-use surfaceant_client::Config;
+use surfaceant_client::{Config, Event, ExtraRoots};
 
 #[test]
 fn config_is_clone_and_the_copy_equals_the_original_field_by_field() {
@@ -17,4 +17,13 @@ fn config_is_clone_and_the_copy_equals_the_original_field_by_field() {
         (&d.relay, &d.channel_id, &d.token, &d.target),
         (&c.relay, &c.channel_id, &c.token, &c.target)
     );
+}
+
+/// README: `Event`, `Config` and `ExtraRoots` can cross threads (`Send` and `Sync`), so they can be moved into tasks.
+#[test]
+fn event_config_and_extra_roots_are_send_and_sync() {
+    fn both<T: Send + Sync + 'static>() {}
+    both::<Event>();
+    both::<Config>();
+    both::<ExtraRoots>();
 }
