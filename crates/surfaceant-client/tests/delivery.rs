@@ -314,7 +314,10 @@ async fn a_program_that_never_answers_is_an_error_after_30_seconds() {
     let waited = start.elapsed();
     let why = got.expect_err("no status was sent").to_string();
     assert!(why.contains("did not answer within 30 s"), "{why}");
-    assert!(waited >= Duration::from_secs(29) && waited < Duration::from_secs(40), "{waited:?}");
+    assert!(
+        waited >= Duration::from_secs(29) && waited < Duration::from_secs(40),
+        "{waited:?}"
+    );
 }
 
 /// A byte that would split or forge a header line is refused before anything is sent: `\r`, `\n` or `:` in a name,
