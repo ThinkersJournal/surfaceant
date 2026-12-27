@@ -93,7 +93,7 @@ Brief (trials 9 and 10 verbatim apart from the file path): read only `crates/sur
 
 | Trial | README at | Answered with a quote | missing-fact | ambiguous | wording |
 |-------|-----------|-----------------------|--------------|-----------|---------|
-| 7 | a7b3c2f minus the status sentence | 7 of 7 | n/a (untagged) | n/a | n/a |
+| 7 | a53175f (before the status sentence of a7b3c2f) | 7 of 7 | n/a (untagged) | n/a | n/a |
 | 8 | a7b3c2f | 8 of 8 | 1 | 3 | 3 |
 | 9 | 6600083 | 9 of 9 | 2 | 3 | 3 |
 | 10 | 1902001 | 9 of 9 | 5 | 3 | 3 |
