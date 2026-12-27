@@ -120,6 +120,28 @@ describe("delivery", () => {
     expect(h["host"]).toBeUndefined(); // hop-by-hop dropped
   });
 
+  it("delivery_id is the first non-empty sender header or 32 hex, and received_at is UTC RFC 3339 with milliseconds", async () => {
+    const { channel_id, token } = await provision();
+    const sent: Array<Record<string, string>> = [
+      { "X-Delivery-Id": "xd-1" },
+      { "Idempotency-Key": "ik-1" },
+      { "X-GitHub-Delivery": "", "Idempotency-Key": "ik-2" },
+      {},
+    ];
+    for (const h of sent) expect((await post(channel_id, "x", h)).status).toBe(202);
+    const c = await connect(channel_id, token);
+    await c.hello();
+    const events: Msg[] = [];
+    for (let i = 0; i < sent.length; i++) {
+      const ev = await c.next();
+      expect(ev.received_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+      c.ack(ev.seq); // the window holds the next event until this one is acknowledged
+      events.push(ev);
+    }
+    expect(events.slice(0, 3).map((e) => e.delivery_id)).toEqual(["xd-1", "ik-1", "ik-2"]);
+    expect(events[3].delivery_id).toMatch(/^[0-9a-f]{32}$/);
+  });
+
   it("an offline buffer replays in order, once, and not again after ack", async () => {
     const { channel_id, token } = await provision();
     for (const n of ["a", "b"]) expect((await post(channel_id, n, { "X-GitHub-Delivery": n })).status).toBe(202);
