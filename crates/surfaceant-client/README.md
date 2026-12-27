@@ -6,7 +6,7 @@ program over plain HTTP on this machine, with its body and signature header inta
 
 Needs Rust 1.89 or newer (`rustc --version`).
 
-## Try it in one command (no account, no network)
+## Try it in one command (no account, no network, no relay of your own)
 
 ```sh
 git clone https://github.com/ThinkersJournal/surfaceant && cd surfaceant
@@ -51,10 +51,14 @@ async fn main() {
 }
 ```
 
-You need a relay, a channel id and a token: the channel id and token come from whoever runs the relay (there is no public relay yet; to run your own see [`docs/DEPLOY.md`](https://github.com/ThinkersJournal/surfaceant/blob/main/docs/DEPLOY.md)). Export the token as `SURFACEANT_TOKEN` before `cargo run` (PowerShell: `$env:SURFACEANT_TOKEN="your-token"`). The callback runs only when an event arrives, with the `Event` (`event.seq` is an `i64`) and the HTTP status your program answered (`Option<u16>`; `None` only for a delivery id this `run` has already handled (the client remembers the last 1024 in memory, so a restarted process forgets them and an event can reach your program again: tolerate repeats, by delivery id), which is acknowledged again without being resent; a program that cannot be reached gives no callback: the client drops the relay connection and reconnects after the pause). A relay that cannot be reached (this includes a certificate your roots do not trust, with `run_with_roots` too) is retried for ever: `run` and `run_with_roots` do not return and nothing prints, so check the relay URL and your network if it stays silent.
+You need a relay, a channel id and a token: the channel id and token come from whoever runs the relay (there is no public relay yet; to run your own see [`docs/DEPLOY.md`](https://github.com/ThinkersJournal/surfaceant/blob/main/docs/DEPLOY.md)). Export the token as `SURFACEANT_TOKEN` before `cargo run` (PowerShell: `$env:SURFACEANT_TOKEN="your-token"`).
+
+The callback runs only when an event arrives, with the `Event` (`event.seq` is an `i64`) and the HTTP status your program answered (`Option<u16>`; `None` only for a delivery id this `run` has already handled (the client remembers the last 1024 in memory, so a restarted process forgets them and an event can reach your program again: tolerate repeats, by delivery id), which is acknowledged again without being resent; a program that cannot be reached gives no callback: the client drops the relay connection and reconnects after the pause).
+
+A relay that cannot be reached (this includes a certificate your roots do not trust, with `run_with_roots` too) is retried for ever: `run` and `run_with_roots` do not return and nothing prints, so check the relay URL and your network if it stays silent.
 
 `run` reconnects with a growing pause (1, 2, 4 ... up to 60 seconds; once the client has acknowledged an event, the pause starts over at 1 second after each loss; a failed connect never ends it) until the relay tells it to stop, then returns the reason as a `String`. Delivery is at-least-once:
-an event is acknowledged once your program has answered with any HTTP status; if it cannot be reached the relay replays the
+an event is acknowledged once your program has answered with any HTTP status (a 404 or a 500 counts, as a 200 does); if it cannot be reached (this includes no answer within 30 seconds) the relay replays the
 event after the next connect. A delivery id the client has already handed over is not sent to your program again; the callback still runs for it, with status `None`. A connect the relay refuses (a wrong token is refused with HTTP 401, a disabled channel with 410) is retried like an unreachable relay, so a wrong token looks the same as a relay that is down; if the relay accepts the connection and then sends an error frame (for example, the channel was disabled), `run` returns its reason; a `ws://` relay that is not on loopback stops with a message that says to use `wss://`.
 
 ### Types and setup
@@ -87,7 +91,7 @@ async fn main() -> Result<(), Error> {
 
 - `Config` has exactly the four public `String` fields shown, no others and no `Default`; it is `Clone`, and its `Debug` hides the token. `relay` is a bare `wss://host` (a `ws://` loopback relay may carry a port, such as `ws://127.0.0.1:8787`).
 - The callback is `impl Fn(&Event, Option<u16>) + Sync`: an ordinary synchronous closure called once per event, with the `Event` borrowed. `Event` has `seq: i64`, `delivery_id`, `received_at`, `method`, `path_suffix`, `query` (all `String`), `headers: Vec<(String, String)>` and `body_b64: String` (the raw body in standard, padded base64). `Event` is `Debug` and `Clone`, so `{event:?}` prints it. `delivery_id` is the first non-empty `X-GitHub-Delivery`, `X-Delivery-Id` or `Idempotency-Key` header of the request, or a random 32-character hex string when it has none; `received_at` is when the relay stored the event, in UTC, RFC 3339 (such as `2026-12-26T05:55:49.123Z`). For slow work, hand the event to a channel and return.
-- `run` and `run_with_roots` return a `String`. `Error` is `Box<dyn std::error::Error + Send + Sync>`, so `?` converts I/O errors and `main` can return `Result<(), Error>`. `ExtraRoots::from_pem` takes `&[u8]` and returns `Result<ExtraRoots, Error>`.
+- `run` and `run_with_roots` return a `String`. `Error` is `Box<dyn std::error::Error + Send + Sync>`, so `?` converts I/O errors and `main` can return `Result<(), Error>`. `Error` is an alias for a boxed error, so it is neither `Clone` nor something to match on. `ExtraRoots::from_pem` takes `&[u8]` and returns `Result<ExtraRoots, Error>`; `ExtraRoots` is `Clone` and `Debug`.
 - tokio: `rt-multi-thread` and `macros` are for your own `#[tokio::main]`; any tokio 1.x works. `ExtraRoots` and `run_with_roots` exist with either TLS provider.
 
 More corners, each read from the client's code:
@@ -127,7 +131,7 @@ application that installs its own rustls provider first keeps it. CI builds and 
 
 ## What this README does not cover
 
-`run` and `run_with_roots` are `async fn`s: call them from a Tokio runtime. How the relay stores and replays events, and how to deploy one, is in `docs/DESIGN.md` and `docs/DEPLOY.md`.
+`run` and `run_with_roots` are `async fn`s: call them from a Tokio runtime. How the relay stores and replays events, and how to deploy one, is in `docs/DESIGN.md` and `docs/DEPLOY.md`. The client does not check webhook signatures: it passes headers such as `X-Hub-Signature-256` to your program, which checks them. The names of the `delivery_id` headers match without regard to case.
 
 ## Status
 

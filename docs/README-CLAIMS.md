@@ -49,6 +49,12 @@ One row per behaviour sentence of `crates/surfaceant-client/README.md`: the test
 | 45 | `Event` is `Debug` and `Clone` | HAND: `#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]` on `Event` in crates/surfaceant-proto/src/lib.rs:57; no client test. |
 | 46 | `body_b64` is the raw body in standard, padded base64 | HAND: proto doc at lib.rs:73 and `STANDARD.encode`/`decode` at lib.rs:113-119 (decode error path tested at lib.rs:210); no client test. |
 | 47 | a 500, a 404 and a 200 reach the callback as the program's own status | TEST: delivery: deliver_returns_the_programs_status_for_500_404_and_200 (and the 503 test) |
-| 48 | `delivery_id` is the sender's header, else 32 hex; `received_at` is UTC RFC 3339 | TEST: surfaceant-relay tests/relay.rs delivery_id_comes_from_the_sender_or_is_32_hex_and_received_at_is_utc_rfc3339 (the Rust relay; the Worker runs the same `delivery_id_from` and `hex`, not tested here) |
+| 48 | `delivery_id` is the sender's header, else 32 hex; `received_at` is UTC RFC 3339 | TEST: surfaceant-relay tests/relay.rs delivery_id_comes_from_the_sender_or_is_32_hex_and_received_at_is_utc_rfc3339 (the Rust relay) and worker/test/relay.test.ts (the Worker; CI only, not run locally) |
 
-46 clauses: 38 tested, 8 by named hand check (19, 23, 27, 34, 35, 42, 45, 46), 0 unlabelled.
+| 49 | a 404 or a 500 is acknowledged like a 200 | HAND: the client acknowledges after `deliver` returns a status, whatever it is (`deliver` returns any parsed status, row 47); no test of the ack frame per status. |
+| 50 | no answer within 30 s counts as the program being unreachable | HAND: `tokio::time::timeout(Duration::from_secs(30)...)` at crates/surfaceant-client/src/lib.rs:249, error "local program did not answer within 30 s" at :261; not tested (a 30 s test). |
+| 51 | `ExtraRoots` is `Clone` and `Debug` | HAND: `#[derive(Clone, Debug)]` at lib.rs:53. |
+| 52 | the client does not check webhook signatures; it passes headers on | TEST: lib.rs `local_request_keeps_signature_and_drops_framing_headers`; HAND: `hmac` and `sha2` are dev-dependencies only (crates/surfaceant-client/Cargo.toml). |
+| 53 | the `delivery_id` header names match without regard to case | HAND: `eq_ignore_ascii_case` in crates/surfaceant-logic/src/lib.rs:88; the relay test sends mixed-case names (row 48). |
+
+51 clauses: 39 tested, 12 by named hand check (19, 23, 27, 34, 35, 42, 45, 46, 49, 50, 51, 53), 0 unlabelled.
