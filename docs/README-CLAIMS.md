@@ -57,4 +57,7 @@ One row per behaviour sentence of `crates/surfaceant-client/README.md`: the test
 | 52 | the client does not check webhook signatures; it passes headers on | TEST: lib.rs `local_request_keeps_signature_and_drops_framing_headers`; HAND: `hmac` and `sha2` are dev-dependencies only (crates/surfaceant-client/Cargo.toml). |
 | 53 | the `delivery_id` header names match without regard to case | HAND: `eq_ignore_ascii_case` in crates/surfaceant-logic/src/lib.rs:88; the relay test sends mixed-case names (row 48). |
 
-51 clauses: 39 tested, 12 by named hand check (19, 23, 27, 34, 35, 42, 45, 46, 49, 50, 51, 53), 0 unlabelled.
+| 54 | the 30 s limit for the program's answer is fixed | HAND: literal `Duration::from_secs(30)` at crates/surfaceant-client/src/lib.rs:249, no `Config` field for it. |
+| 55 | the relay keeps an event for 5 minutes by default | TEST: surfaceant-logic lib.rs:362 `BUFFER_TTL_SECONDS == 300` and `Limits::default()` uses it. |
+
+53 clauses: 40 tested, 13 by named hand check (19, 23, 27, 34, 35, 42, 45, 46, 49, 50, 51, 53, 54), 0 unlabelled.
