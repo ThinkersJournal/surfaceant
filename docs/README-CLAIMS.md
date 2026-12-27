@@ -60,4 +60,10 @@ One row per behaviour sentence of `crates/surfaceant-client/README.md`: the test
 | 54 | the 30 s limit for the program's answer is fixed | HAND: literal `Duration::from_secs(30)` at crates/surfaceant-client/src/lib.rs:249, no `Config` field for it. |
 | 55 | the relay keeps an event for 5 minutes by default | TEST: surfaceant-logic lib.rs:362 `BUFFER_TTL_SECONDS == 300` and `Limits::default()` uses it. |
 
-53 clauses: 40 tested, 13 by named hand check (19, 23, 27, 34, 35, 42, 45, 46, 49, 50, 51, 53, 54), 0 unlabelled.
+| 56 | `Event`, `Config` and `ExtraRoots` are `Send` and `Sync` | TEST: client tests/config.rs event_config_and_extra_roots_are_send_and_sync (a compile check) |
+| 57 | no answer within 30 s is an error, not a status | TEST: client tests/delivery.rs a_program_that_never_answers_is_an_error_after_30_seconds (waits the real 30 s); replaces the hand check of row 50 |
+| 58 | `headers`: lower-case names, repeats once per value in order, hop-by-hop dropped | TEST: relay tests/relay.rs bytes_headers_path_and_query_arrive_untouched_once_and_in_order (set-cookie twice, host absent; names matched in lower case) |
+| 59 | running a relay means the Worker or the `surfaceant-relay` server | HAND: both are workspace members (Cargo.toml `members`); docs/DEPLOY.md not re-read for this change |
+| 60 | the closing list of what the crate does not do | HAND: a summary of items stated elsewhere in the README (no signature checks: row 52; fixed 30 s: rows 54, 57); `Config` without `Default` and the synchronous callback are not separately tested |
+
+58 clauses: 43 tested, 15 by named hand check (19, 23, 27, 34, 35, 42, 45, 46, 49, 50, 51, 53, 54, 59, 60), 0 unlabelled.

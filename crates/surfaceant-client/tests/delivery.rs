@@ -291,6 +291,32 @@ async fn a_program_that_hangs_up_without_a_status_is_an_error_at_once() {
     assert!(got.is_err(), "no status line was sent: {got:?}");
 }
 
+/// README: a program that takes the request but does not answer within 30 seconds is an error (the same as unreachable).
+/// This test waits the real 30 s.
+#[tokio::test]
+async fn a_program_that_never_answers_is_an_error_after_30_seconds() {
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (mut s, _) = l.accept().await.unwrap();
+        let mut buf = [0u8; 4096];
+        let _ = s.read(&mut buf).await;
+        tokio::time::sleep(Duration::from_secs(60)).await; // never answers
+        drop(s);
+    });
+    let start = std::time::Instant::now();
+    let got = tokio::time::timeout(
+        Duration::from_secs(45),
+        deliver(&format!("http://127.0.0.1:{port}"), &event(1, "d")),
+    )
+    .await
+    .expect("deliver gave up on its own");
+    let waited = start.elapsed();
+    let why = got.expect_err("no status was sent").to_string();
+    assert!(why.contains("did not answer within 30 s"), "{why}");
+    assert!(waited >= Duration::from_secs(29) && waited < Duration::from_secs(40), "{waited:?}");
+}
+
 /// A byte that would split or forge a header line is refused before anything is sent: `\r`, `\n` or `:` in a name,
 /// `\r` or `\n` in a value. The refusal is told apart from a connection failure by its message.
 #[tokio::test]
