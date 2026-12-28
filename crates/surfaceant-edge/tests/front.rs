@@ -71,6 +71,9 @@ async fn relay() -> SocketAddr {
                     let r = format!("HTTP/1.1 200 OK\r\ncontent-length: {BIG}\r\n\r\n");
                     let _ = s.write_all(r.as_bytes()).await;
                     let _ = s.write_all(&vec![0u8; BIG]).await;
+                } else if request.starts_with("GET /cookies") {
+                    let r = "HTTP/1.1 200 OK\r\nset-cookie: a=b; Domain=zone.test; Path=/\r\nset-cookie: c=d; domain = .zone.test; Secure\r\ncontent-length: 2\r\n\r\nok";
+                    let _ = s.write_all(r.as_bytes()).await;
                 } else {
                     let r = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok";
                     let _ = s.write_all(r.as_bytes()).await;
@@ -246,6 +249,22 @@ async fn one_source_gets_429_over_its_request_limit_even_on_new_connections() {
     assert_eq!(get(&mut s, "/hooks/x").await, 429);
     let mut other = tls(addr, &trust, "zone.test").await.unwrap();
     assert_eq!(get(&mut other, "/hooks/x").await, 429);
+}
+
+#[tokio::test]
+async fn no_cookie_reaches_the_client_with_a_domain() {
+    let (cfg, trust) = config("cookies", relay().await);
+    let (addr, _task) = serve(cfg).await.unwrap();
+    let mut s = tls(addr, &trust, "alice.zone.test").await.unwrap();
+    s.write_all(b"GET /cookies HTTP/1.1\r\nhost: alice.zone.test\r\n\r\n")
+        .await
+        .unwrap();
+    let h = head(&mut s).await;
+    let cookies: Vec<&str> = h
+        .lines()
+        .filter_map(|l| l.strip_prefix("set-cookie: "))
+        .collect();
+    assert_eq!(cookies, ["a=b; Path=/", "c=d; Secure"], "{h}");
 }
 
 #[tokio::test]

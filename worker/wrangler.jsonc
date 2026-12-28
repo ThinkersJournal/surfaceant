@@ -1,6 +1,6 @@
 {
   "name": "surfaceant-worker",
-  "main": "build/worker/shim.mjs",
+  "main": "build/index.js",
   "compatibility_date": "2026-10-01",
   // Routes are passed by deploy/deploy.sh (thinkersjournal.net/hooks|connect|admin/*); no public workers.dev URL.
   "workers_dev": false,

@@ -1,7 +1,8 @@
 //! Slice 4: the TLS front (`docs/DESIGN-VPS-EDGE.md` 3.3, 3.6, 3.7 option B). It reads the
 //! ClientHello, terminates TLS with our certificate for the apex and one-label names, and
 //! forwards HTTP/1.1 requests (and WebSocket upgrades) to the relay on loopback, with a
-//! per-source request limit, idle and stalled-write limits and no `/admin` unless asked. Everything else is closed without a reply: not TLS,
+//! per-source request limit, idle and stalled-write limits and no `/admin` unless asked. No cookie
+//! leaves with a `Domain` attribute (8.1). Everything else is closed without a reply: not TLS,
 //! no SNI, another zone, or a deeper name (passthrough waits for the stream tunnel, slice 7).
 
 use std::{
@@ -16,6 +17,7 @@ use http_body_util::{Either, Empty};
 use hyper::{
     Request, Response, StatusCode,
     body::{Bytes, Incoming},
+    header::{HeaderValue, SET_COOKIE},
     server::conn::http1 as server,
     service::service_fn,
 };
@@ -268,6 +270,22 @@ fn is_admin(path: &str) -> bool {
     path.trim_start_matches('/').split('/').next() == Some("admin")
 }
 
+/// A `Set-Cookie` value without its `Domain` attribute, so the cookie is host-only
+/// (`docs/DESIGN-VPS-EDGE.md` 8.1). The first part is the cookie itself and always stays.
+fn host_only(cookie: &HeaderValue) -> HeaderValue {
+    let kept: Vec<&[u8]> = cookie
+        .as_bytes()
+        .split(|&b| b == b';')
+        .enumerate()
+        .filter(|(i, part)| {
+            let name = part.split(|&b| b == b'=').next().unwrap_or_default();
+            *i == 0 || !name.trim_ascii().eq_ignore_ascii_case(b"domain")
+        })
+        .map(|(_, part)| part)
+        .collect();
+    HeaderValue::from_bytes(&kept.join(&b';')).expect("parts of a valid header value")
+}
+
 impl Forward {
     async fn request(self, mut req: Request<Incoming>, activity: Activity) -> Response<Body> {
         if self
@@ -314,6 +332,11 @@ impl Forward {
                 }
             });
         }
+        for (name, value) in response.headers_mut() {
+            if name == SET_COOKIE {
+                *value = host_only(value);
+            }
+        }
         response.map(Either::Left)
     }
 }
@@ -359,7 +382,7 @@ async fn connection(stream: TcpStream, forward: Forward, certs: Arc<Certs>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_admin, ours};
+    use super::{HeaderValue, host_only, is_admin, ours};
 
     #[test]
     fn only_the_apex_and_one_label_are_ours() {
@@ -374,6 +397,22 @@ mod tests {
             "other.example",
         ] {
             assert!(!ours(no, "zone.test"), "{no}");
+        }
+    }
+
+    #[test]
+    fn a_cookie_loses_only_its_domain() {
+        for (sent, out) in [
+            ("a=b; Domain=zone.test; Path=/", "a=b; Path=/"),
+            ("a=b; domain = .zone.test; Secure", "a=b; Secure"),
+            ("a=b; DOMAIN=alice.zone.test", "a=b"),
+            ("a=b;\tDomain\t=zone.test;Domain;HttpOnly", "a=b;HttpOnly"),
+            ("a=b; Path=/; Max-Age=1", "a=b; Path=/; Max-Age=1"),
+            // A cookie that is merely named "domain" is not an attribute.
+            ("domain=b; Path=/", "domain=b; Path=/"),
+            ("a=b; NotDomain=x", "a=b; NotDomain=x"),
+        ] {
+            assert_eq!(host_only(&HeaderValue::from_static(sent)), out, "{sent}");
         }
     }
 
