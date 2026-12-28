@@ -2,6 +2,10 @@
 
 Versions are allocated by the portfolio PM at merge time; one version covers every crate in the workspace.
 
+## 0.3.8 - 2026-12-28 (allocated by pm-assist; tests and docs, not breaking)
+
+- EasyAnts card, client README facts, and tests for them. No change to the client source.
+
 ## 0.3.7 - 2026-12-27 (allocated by pm-assist; tests and docs, not breaking)
 
 - README event types, client and relay tests, worker tests.
