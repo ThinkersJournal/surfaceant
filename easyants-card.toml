@@ -1,0 +1,11 @@
+# Card for the EasyAnts hub: read from this repository by easyants (docs/CARD-FORMAT.md there). The card promises only the published crate:
+# surfaceant-client on crates.io; the shown lines are crates/surfaceant-client/examples/hello.rs, which `cargo test --workspace` builds.
+# tests/card.rs in surfaceant-client fails when this file or those lines change without this file being updated.
+name = "SurfaceAnt"
+sentence = "Reach a program on your machine from outside without opening a port, over one outbound WebSocket to a relay."
+status = "ready"
+install_url = "https://crates.io/crates/surfaceant-client"
+install_snippet = "cargo add surfaceant-client tokio --features tokio/macros,tokio/rt-multi-thread && cargo add --dev tokio-tungstenite futures-util"
+docs = "https://github.com/ThinkersJournal/surfaceant"
+example_path = "crates/surfaceant-client/examples/hello.rs"
+example_lines = [88, 92]
