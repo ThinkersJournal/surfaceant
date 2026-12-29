@@ -2,7 +2,7 @@
 
 Versions are allocated by the portfolio PM at merge time; one version covers every crate in the workspace.
 
-## Unreleased
+## 0.3.9 - 2026-12-29 (allocated by pm-assist; not breaking)
 
 - `surfaceant-front` removes the `Domain` attribute from every `Set-Cookie` header it sends, so any cookie is host-only (`docs/DESIGN-VPS-EDGE.md` 8.1). Not deployed.
 - Worker on `worker` / `worker-build` 0.10.0 (its entry is now `build/index.js`; an abort of the wasm instance now discards the isolate). Other dependencies on their latest releases; `vite` stays held on 8.3.x (on 8.4.6 the Worker tests still cannot load the `.wasm` file).
