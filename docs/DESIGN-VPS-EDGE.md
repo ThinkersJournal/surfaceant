@@ -356,6 +356,8 @@ terminate; it says nothing about passthrough, which is why passthrough is in the
 page sets no cookies at all (section 4); any cookie we introduce later uses the `__Host-` prefix, which browsers refuse
 unless it is host-only, secure, path `/` and carries no `Domain`.
 
+**Built** in `surfaceant-front` (`front.rs`, `host_only`), not deployed; the staging-edge check below waits for a staging edge.
+
 **Test (slice 5, fails if the rule is wrong):** a unit test on the header filter with inputs
 `a=b; Domain=thinkersjournal.net; Path=/` -> `a=b; Path=/`; `a=b; domain = .thinkersjournal.net; Secure` -> `a=b; Secure`;
 `a=b; Domain=alice.thinkersjournal.net` -> `a=b` (a subname is stripped too: host-only is the only form); two `Set-Cookie`

@@ -115,7 +115,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
-      - run: cargo install worker-build --version 0.9.0 --locked
+      - run: cargo install worker-build --version 0.10.0 --locked
       - run: npm ci
       - run: worker-build --release
       - run: npx vitest run
@@ -132,7 +132,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
-      - run: cargo install worker-build --version 0.9.0 --locked
+      - run: cargo install worker-build --version 0.10.0 --locked
       - run: npm ci && worker-build --release
         working-directory: worker
       - name: start the relay (wrangler dev) with throwaway test secrets
